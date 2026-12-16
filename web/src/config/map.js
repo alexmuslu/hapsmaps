@@ -13,12 +13,7 @@ export const mapConfig = {
     opacity: 0.7,
     minZoom: 14,
   },
-  pins: {
+  places: {
     url: "/data/pins/auckland_cbd.geojson",
-    clusterMaxZoom: 16,
-    clusterRadius: 48,
-    color: "#4fd1c5",
-    outline: "#111114",
-    font: "Noto Sans Regular",
   },
 };

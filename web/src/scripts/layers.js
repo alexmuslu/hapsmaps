@@ -50,27 +50,51 @@ function polygons(geometry) {
   return [];
 }
 
-function vertices(geometry) {
-  return polygons(geometry).flatMap(([outer]) => outer);
+function centroid(ring) {
+  const lon = ring.reduce((sum, [x]) => sum + x, 0) / ring.length;
+  const lat = ring.reduce((sum, [, y]) => sum + y, 0) / ring.length;
+  return [lon, lat];
 }
 
-function overlaps(a, b) {
-  return vertices(a).some((point) => containsPoint(b, point)) || vertices(b).some((point) => containsPoint(a, point));
+function metresBetween([lon1, lat1], [lon2, lat2]) {
+  return Math.hypot((lon2 - lon1) * metresPerDegreeLon((lat1 + lat2) / 2), (lat2 - lat1) * METRES_PER_DEGREE_LAT);
 }
 
-export function connectedParts(features, seed) {
-  const key = (feature) => JSON.stringify(vertices(feature.geometry)[0]);
-  const selected = [seed];
-  const seen = new Set([key(seed)]);
-  const candidates = features.filter((feature) => feature.id === seed.id);
+export function pickPolygon(geometry, point) {
+  const candidates = polygons(geometry);
+  const containing = candidates.find((polygon) => polygonContains(polygon, point));
+  if (containing) return containing;
+  return candidates.reduce(
+    (best, polygon) => {
+      const distance = metresBetween(centroid(polygon[0]), point);
+      return distance < best.distance ? { polygon, distance } : best;
+    },
+    { polygon: undefined, distance: Infinity },
+  ).polygon;
+}
+
+function polygonsOverlap(a, b) {
+  return a[0].some((vertex) => polygonContains(b, vertex)) || b[0].some((vertex) => polygonContains(a, vertex));
+}
+
+export function selectedPolygons(features, seed, point) {
+  const first = pickPolygon(seed.geometry, point);
+  if (!first) return [];
+  const properties = seed.properties;
+  const pool = features
+    .filter((feature) => feature.id === seed.id)
+    .flatMap((feature) => polygons(feature.geometry).map((polygon) => ({ polygon, properties: feature.properties })));
+  const key = (polygon) => JSON.stringify(polygon[0][0]);
+  const selected = [{ polygon: first, properties }];
+  const seen = new Set([key(first)]);
   let added = true;
   while (added) {
     added = false;
-    for (const feature of candidates) {
-      if (seen.has(key(feature))) continue;
-      if (selected.some((part) => overlaps(feature.geometry, part.geometry))) {
-        seen.add(key(feature));
-        selected.push(feature);
+    for (const candidate of pool) {
+      if (seen.has(key(candidate.polygon))) continue;
+      if (selected.some((part) => polygonsOverlap(candidate.polygon, part.polygon))) {
+        seen.add(key(candidate.polygon));
+        selected.push(candidate);
         added = true;
       }
     }
@@ -91,71 +115,15 @@ function pushOut(ring, metres) {
   });
 }
 
-export function highlightFeature(feature, metres = 0.3) {
-  const grow = (polygon) => polygon.map((ring) => pushOut(ring, metres));
+export function highlightFeature({ polygon, properties }, metres = 0.3) {
   return {
     type: "Feature",
-    geometry: { type: "MultiPolygon", coordinates: polygons(feature.geometry).map(grow) },
+    geometry: { type: "Polygon", coordinates: polygon.map((ring) => pushOut(ring, metres)) },
     properties: {
-      render_height: feature.properties?.render_height ?? 0,
-      render_min_height: feature.properties?.render_min_height ?? 0,
+      render_height: properties?.render_height ?? 0,
+      render_min_height: properties?.render_min_height ?? 0,
     },
   };
-}
-
-export function pinsSource({ url, clusterMaxZoom, clusterRadius }) {
-  return {
-    type: "geojson",
-    data: url,
-    cluster: true,
-    clusterMaxZoom,
-    clusterRadius,
-    promoteId: "id",
-  };
-}
-
-export function pinLayers({ color, outline, font }) {
-  const isCluster = ["has", "point_count"];
-  return [
-    {
-      id: "pins-clusters",
-      type: "circle",
-      source: "pins",
-      filter: isCluster,
-      paint: {
-        "circle-color": color,
-        "circle-opacity": 0.85,
-        "circle-radius": ["step", ["get", "point_count"], 14, 25, 18, 100, 24],
-        "circle-stroke-color": outline,
-        "circle-stroke-width": 2,
-      },
-    },
-    {
-      id: "pins-cluster-count",
-      type: "symbol",
-      source: "pins",
-      filter: isCluster,
-      layout: {
-        "text-field": ["get", "point_count_abbreviated"],
-        "text-font": [font],
-        "text-size": 12,
-        "text-allow-overlap": true,
-      },
-      paint: { "text-color": outline },
-    },
-    {
-      id: "pins-points",
-      type: "circle",
-      source: "pins",
-      filter: ["!", isCluster],
-      paint: {
-        "circle-color": color,
-        "circle-radius": 5,
-        "circle-stroke-color": outline,
-        "circle-stroke-width": 1.5,
-      },
-    },
-  ];
 }
 
 function ringContains(ring, [x, y]) {
@@ -176,10 +144,6 @@ export function containsPoint(geometry, point) {
   if (geometry.type === "Polygon") return polygonContains(geometry.coordinates, point);
   if (geometry.type === "MultiPolygon") return geometry.coordinates.some((polygon) => polygonContains(polygon, point));
   return false;
-}
-
-export function buildingAt(features, point) {
-  return features.find((feature) => containsPoint(feature.geometry, point));
 }
 
 export function emptyImage() {

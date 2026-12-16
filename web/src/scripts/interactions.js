@@ -1,34 +1,23 @@
-import { buildingAt, connectedParts, highlightFeature } from "./layers.js";
+import { highlightFeature, selectedPolygons } from "./layers.js";
 
 export function bindInteractions(map, { buildings }) {
   const footprints = () => map.querySourceFeatures(buildings.source, { sourceLayer: buildings.sourceLayer });
   const firstAt = (point, layer) => map.queryRenderedFeatures(point, { layers: [layer] })[0];
 
-  const selectBuilding = (seed) => {
-    const parts = seed ? connectedParts(footprints(), seed).map((part) => highlightFeature(part)) : [];
-    map.getSource("selected-building").setData({ type: "FeatureCollection", features: parts });
+  const showSelection = (parts) => {
+    map.getSource("selected-building").setData({ type: "FeatureCollection", features: parts.map((part) => highlightFeature(part)) });
   };
 
-  map.on("click", async (event) => {
-    const cluster = firstAt(event.point, "pins-clusters");
-    if (cluster) {
-      const zoom = await map.getSource("pins").getClusterExpansionZoom(cluster.properties.cluster_id);
-      map.easeTo({ center: cluster.geometry.coordinates, zoom });
-      return;
-    }
-    const pin = firstAt(event.point, "pins-points");
-    if (pin) {
-      selectBuilding(buildingAt(footprints(), pin.geometry.coordinates));
-      return;
-    }
+  map.on("click", (event) => {
     if (firstAt(event.point, "buildings-selected")) {
-      selectBuilding(undefined);
+      showSelection([]);
       return;
     }
-    selectBuilding(firstAt(event.point, "buildings-3d"));
+    const seed = firstAt(event.point, "buildings-3d");
+    showSelection(seed ? selectedPolygons(footprints(), seed, [event.lngLat.lng, event.lngLat.lat]) : []);
   });
 
-  for (const layer of ["pins-clusters", "pins-points", "buildings-3d", "buildings-selected"]) {
+  for (const layer of ["buildings-3d", "buildings-selected"]) {
     map.on("mouseenter", layer, () => {
       map.getCanvas().style.cursor = "pointer";
     });
