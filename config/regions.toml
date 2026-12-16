@@ -1,0 +1,6 @@
+[auckland_cbd]
+name = "Auckland CBD"
+min_lon = 174.7520
+min_lat = -36.8620
+max_lon = 174.7760
+max_lat = -36.8380
