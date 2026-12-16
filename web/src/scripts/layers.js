@@ -3,7 +3,10 @@ export function labelLayerId(layers) {
   return layers.slice(lastShapeIndex + 1).find((layer) => layer.type === "symbol")?.id;
 }
 
-export function buildingLayer({ source, sourceLayer, color, selectedColor, opacity, minZoom }) {
+const HEIGHT = ["coalesce", ["get", "render_height"], 0];
+const BASE = ["coalesce", ["get", "render_min_height"], 0];
+
+export function buildingLayer({ source, sourceLayer, color, opacity, minZoom }) {
   return {
     id: "buildings-3d",
     type: "fill-extrusion",
@@ -11,12 +14,54 @@ export function buildingLayer({ source, sourceLayer, color, selectedColor, opaci
     "source-layer": sourceLayer,
     minzoom: minZoom,
     paint: {
-      "fill-extrusion-color": ["case", ["boolean", ["feature-state", "selected"], false], selectedColor, color],
-      "fill-extrusion-height": ["coalesce", ["get", "render_height"], 0],
-      "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
+      "fill-extrusion-color": color,
+      "fill-extrusion-height": HEIGHT,
+      "fill-extrusion-base": BASE,
       "fill-extrusion-opacity": opacity,
     },
   };
+}
+
+export function selectedBuildingSource() {
+  return { type: "geojson", data: { type: "FeatureCollection", features: [] } };
+}
+
+export function selectedBuildingLayer({ selectedColor, minZoom }) {
+  return {
+    id: "buildings-selected",
+    type: "fill-extrusion",
+    source: "selected-building",
+    minzoom: minZoom,
+    paint: {
+      "fill-extrusion-color": selectedColor,
+      "fill-extrusion-height": HEIGHT,
+      "fill-extrusion-base": BASE,
+      "fill-extrusion-opacity": 0.9,
+    },
+  };
+}
+
+function metresBetween([lon1, lat1], [lon2, lat2]) {
+  const x = (lon2 - lon1) * 111320 * Math.cos((((lat1 + lat2) / 2) * Math.PI) / 180);
+  const y = (lat2 - lat1) * 110540;
+  return Math.hypot(x, y);
+}
+
+function outerRings(geometry) {
+  if (geometry.type === "Polygon") return [geometry.coordinates[0]];
+  if (geometry.type === "MultiPolygon") return geometry.coordinates.map((polygon) => polygon[0]);
+  return [];
+}
+
+export function buildingParts(features, id, near, maxMetres = 150) {
+  return features
+    .filter((feature) => feature.id === id)
+    .filter(
+      (feature) =>
+        containsPoint(feature.geometry, near) ||
+        outerRings(feature.geometry).some((ring) => ring.some((point) => metresBetween(point, near) <= maxMetres)),
+    )
+    .map((feature) => ({ type: "Feature", geometry: feature.geometry, properties: feature.properties }));
 }
 
 export function pinsSource({ url, clusterMaxZoom, clusterRadius }) {
@@ -94,8 +139,8 @@ export function containsPoint(geometry, point) {
   return false;
 }
 
-export function buildingIdAt(features, point) {
-  return features.find((feature) => containsPoint(feature.geometry, point))?.id;
+export function buildingAt(features, point) {
+  return features.find((feature) => containsPoint(feature.geometry, point));
 }
 
 export function emptyImage() {

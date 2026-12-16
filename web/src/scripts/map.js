@@ -3,7 +3,15 @@ import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { mapConfig } from "../config/map.js";
 import { bindInteractions } from "./interactions.js";
-import { buildingLayer, emptyImage, labelLayerId, pinLayers, pinsSource } from "./layers.js";
+import {
+  buildingLayer,
+  emptyImage,
+  labelLayerId,
+  pinLayers,
+  pinsSource,
+  selectedBuildingLayer,
+  selectedBuildingSource,
+} from "./layers.js";
 
 setWorkerUrl(workerUrl);
 
@@ -22,7 +30,10 @@ export function createMap(container, config = mapConfig) {
   });
   map.addControl(new NavigationControl({ visualizePitch: true }), "top-right");
   map.on("load", () => {
-    map.addLayer(buildingLayer(config.buildings), labelLayerId(map.getStyle().layers));
+    const beforeId = labelLayerId(map.getStyle().layers);
+    map.addLayer(buildingLayer(config.buildings), beforeId);
+    map.addSource("selected-building", selectedBuildingSource());
+    map.addLayer(selectedBuildingLayer(config.buildings), beforeId);
     map.addSource("pins", pinsSource(config.pins));
     for (const layer of pinLayers(config.pins)) map.addLayer(layer);
     bindInteractions(map, config);

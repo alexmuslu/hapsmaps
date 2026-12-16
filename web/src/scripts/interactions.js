@@ -1,16 +1,14 @@
-import { buildingIdAt } from "./layers.js";
+import { buildingAt, buildingParts } from "./layers.js";
 
 export function bindInteractions(map, { buildings }) {
-  const target = { source: buildings.source, sourceLayer: buildings.sourceLayer };
-  let selectedId = null;
-
-  const selectBuilding = (id) => {
-    if (selectedId !== null) map.setFeatureState({ ...target, id: selectedId }, { selected: false });
-    selectedId = id ?? null;
-    if (selectedId !== null) map.setFeatureState({ ...target, id: selectedId }, { selected: true });
-  };
-
+  const footprints = () => map.querySourceFeatures(buildings.source, { sourceLayer: buildings.sourceLayer });
   const firstAt = (point, layer) => map.queryRenderedFeatures(point, { layers: [layer] })[0];
+
+  const selectBuilding = (id, near) => {
+    const parts = id === undefined ? [] : buildingParts(footprints(), id, near);
+    map.getSource("selected-building").setData({ type: "FeatureCollection", features: parts });
+    map.setFilter("buildings-3d", parts.length ? ["!=", ["id"], id] : null);
+  };
 
   map.on("click", async (event) => {
     const cluster = firstAt(event.point, "pins-clusters");
@@ -21,14 +19,18 @@ export function bindInteractions(map, { buildings }) {
     }
     const pin = firstAt(event.point, "pins-points");
     if (pin) {
-      const footprints = map.querySourceFeatures(target.source, { sourceLayer: target.sourceLayer });
-      selectBuilding(buildingIdAt(footprints, pin.geometry.coordinates));
+      const point = pin.geometry.coordinates;
+      selectBuilding(buildingAt(footprints(), point)?.id, point);
       return;
     }
-    selectBuilding(firstAt(event.point, "buildings-3d")?.id);
+    if (firstAt(event.point, "buildings-selected")) {
+      selectBuilding(undefined);
+      return;
+    }
+    selectBuilding(firstAt(event.point, "buildings-3d")?.id, [event.lngLat.lng, event.lngLat.lat]);
   });
 
-  for (const layer of ["pins-clusters", "pins-points", "buildings-3d"]) {
+  for (const layer of ["pins-clusters", "pins-points", "buildings-3d", "buildings-selected"]) {
     map.on("mouseenter", layer, () => {
       map.getCanvas().style.cursor = "pointer";
     });

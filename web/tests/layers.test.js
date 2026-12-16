@@ -1,13 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { mapConfig } from "../src/config/map.js";
 import {
-  buildingIdAt,
+  buildingAt,
   buildingLayer,
+  buildingParts,
   containsPoint,
   emptyImage,
   labelLayerId,
   pinLayers,
   pinsSource,
+  selectedBuildingLayer,
+  selectedBuildingSource,
 } from "../src/scripts/layers.js";
 
 const square = (x0, y0, size) => [
@@ -54,13 +57,22 @@ describe("buildingLayer", () => {
     expect(layer.paint["fill-extrusion-opacity"]).toBe(mapConfig.buildings.opacity);
   });
 
-  it("turns the selected building blue through feature state", () => {
-    expect(layer.paint["fill-extrusion-color"]).toEqual([
-      "case",
-      ["boolean", ["feature-state", "selected"], false],
-      mapConfig.buildings.selectedColor,
-      mapConfig.buildings.color,
-    ]);
+  it("paints every building in the base colour", () => {
+    expect(layer.paint["fill-extrusion-color"]).toBe(mapConfig.buildings.color);
+  });
+});
+
+describe("selectedBuildingLayer", () => {
+  const layer = selectedBuildingLayer(mapConfig.buildings);
+
+  it("extrudes the selected footprint in blue from its own GeoJSON source", () => {
+    expect(layer.source).toBe("selected-building");
+    expect(layer.paint["fill-extrusion-color"]).toBe(mapConfig.buildings.selectedColor);
+    expect(layer.paint["fill-extrusion-height"]).toEqual(["coalesce", ["get", "render_height"], 0]);
+  });
+
+  it("starts with an empty selection", () => {
+    expect(selectedBuildingSource().data.features).toEqual([]);
   });
 });
 
@@ -110,14 +122,35 @@ describe("containsPoint", () => {
   });
 });
 
-describe("buildingIdAt", () => {
-  it("returns the id of the building footprint under a pin", () => {
+describe("buildingAt", () => {
+  it("returns the building footprint under a pin", () => {
     const features = [
       { id: 1, geometry: { type: "Polygon", coordinates: [square(0, 0, 1)] } },
       { id: 2, geometry: { type: "Polygon", coordinates: [square(2, 2, 1)] } },
     ];
-    expect(buildingIdAt(features, [2.5, 2.5])).toBe(2);
-    expect(buildingIdAt(features, [9, 9])).toBeUndefined();
+    expect(buildingAt(features, [2.5, 2.5]).id).toBe(2);
+    expect(buildingAt(features, [9, 9])).toBeUndefined();
+  });
+});
+
+describe("buildingParts", () => {
+  const cbd = [174.765, -36.848];
+  const part = (id, lon, lat, height = 30) => ({
+    id,
+    geometry: { type: "Polygon", coordinates: [square(lon, lat, 0.0002)] },
+    properties: { render_height: height, render_min_height: 0 },
+  });
+
+  it("keeps tile pieces of the clicked building and drops far buildings that share its id", () => {
+    const features = [part(7, 174.765, -36.848), part(7, 174.7652, -36.848), part(7, 174.78, -36.86), part(8, 174.765, -36.848)];
+    const parts = buildingParts(features, 7, cbd);
+    expect(parts).toHaveLength(2);
+    expect(parts.every((feature) => feature.type === "Feature" && feature.properties.render_height === 30)).toBe(true);
+  });
+
+  it("keeps a large footprint that contains the click even when its corners are far away", () => {
+    const mall = { id: 9, geometry: { type: "Polygon", coordinates: [square(174.76, -36.852, 0.01)] }, properties: {} };
+    expect(buildingParts([mall], 9, cbd)).toHaveLength(1);
   });
 });
 
