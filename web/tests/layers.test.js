@@ -34,8 +34,8 @@ describe("buildingLayer", () => {
     expect(layer.paint["fill-extrusion-base"]).toEqual(["coalesce", ["get", "render_min_height"], 0]);
   });
 
-  it("is fully opaque so walls do not look see-through up close", () => {
-    expect(layer.paint["fill-extrusion-opacity"]).toBe(1);
+  it("uses the configured opacity", () => {
+    expect(layer.paint["fill-extrusion-opacity"]).toBe(mapConfig.buildings.opacity);
   });
 });
 

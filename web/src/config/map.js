@@ -9,7 +9,7 @@ export const mapConfig = {
     source: "openmaptiles",
     sourceLayer: "building",
     color: "#34343a",
-    opacity: 1,
+    opacity: 0.9,
     minZoom: 14,
   },
 };
