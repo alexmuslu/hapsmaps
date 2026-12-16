@@ -77,22 +77,29 @@ function polygonsOverlap(a, b) {
   return a[0].some((vertex) => polygonContains(b, vertex)) || b[0].some((vertex) => polygonContains(a, vertex));
 }
 
+function samePiece(a, b) {
+  return a.id === b.id && polygonsOverlap(a.polygon, b.polygon);
+}
+
+function stacked(a, b) {
+  return polygonContains(b.polygon, centroid(a.polygon[0])) || polygonContains(a.polygon, centroid(b.polygon[0]));
+}
+
 export function selectedPolygons(features, seed, point) {
   const first = pickPolygon(seed.geometry, point);
   if (!first) return [];
-  const properties = seed.properties;
-  const pool = features
-    .filter((feature) => feature.id === seed.id)
-    .flatMap((feature) => polygons(feature.geometry).map((polygon) => ({ polygon, properties: feature.properties })));
+  const pool = features.flatMap((feature) =>
+    polygons(feature.geometry).map((polygon) => ({ id: feature.id, polygon, properties: feature.properties })),
+  );
   const key = (polygon) => JSON.stringify(polygon[0][0]);
-  const selected = [{ polygon: first, properties }];
+  const selected = [{ id: seed.id, polygon: first, properties: seed.properties }];
   const seen = new Set([key(first)]);
   let added = true;
   while (added) {
     added = false;
     for (const candidate of pool) {
       if (seen.has(key(candidate.polygon))) continue;
-      if (selected.some((part) => polygonsOverlap(candidate.polygon, part.polygon))) {
+      if (selected.some((part) => samePiece(candidate, part) || stacked(candidate, part))) {
         seen.add(key(candidate.polygon));
         selected.push(candidate);
         added = true;

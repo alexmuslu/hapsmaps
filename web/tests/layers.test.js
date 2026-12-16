@@ -124,9 +124,18 @@ describe("selectedPolygons", () => {
   it("adds the same building's piece from the neighbouring tile but not its neighbours", () => {
     const seed = feature(1, square(0, 0, 2), square(10, 0, 1));
     const nextTile = feature(1, square(1.5, 0, 2), square(4, 0, 1));
-    const other = feature(2, square(0.5, 0, 1));
+    const other = feature(2, square(0, 2.5, 1));
     const parts = selectedPolygons([seed, nextTile, other], seed, [1, 1]);
     expect(parts.map((part) => part.polygon)).toEqual([[square(0, 0, 2)], [square(1.5, 0, 2)]]);
+  });
+
+  it("selects every part of a building drawn as a podium with towers", () => {
+    const podium = feature(10, square(0, 0, 10));
+    const tower = feature(11, square(1, 1, 2));
+    const secondTower = feature(12, square(6, 6, 2));
+    const nextDoor = feature(13, square(10, 0, 5));
+    const parts = selectedPolygons([podium, tower, secondTower, nextDoor], tower, [2, 2]);
+    expect(parts.map((part) => part.id).sort()).toEqual([10, 11, 12]);
   });
 });
 
