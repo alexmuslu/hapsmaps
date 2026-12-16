@@ -1,0 +1,42 @@
+import { describe, expect, it } from "vitest";
+import { mapConfig } from "../src/config/map.js";
+import { buildingLayer, firstSymbolLayerId } from "../src/scripts/layers.js";
+
+describe("firstSymbolLayerId", () => {
+  it("returns the first symbol layer so buildings render under labels", () => {
+    const layers = [
+      { id: "background", type: "background" },
+      { id: "water", type: "fill" },
+      { id: "road-label", type: "symbol" },
+      { id: "place-label", type: "symbol" },
+    ];
+    expect(firstSymbolLayerId(layers)).toBe("road-label");
+  });
+
+  it("returns undefined when the style has no labels", () => {
+    expect(firstSymbolLayerId([{ id: "water", type: "fill" }])).toBeUndefined();
+  });
+});
+
+describe("buildingLayer", () => {
+  const layer = buildingLayer(mapConfig.buildings);
+
+  it("extrudes OpenMapTiles buildings", () => {
+    expect(layer.type).toBe("fill-extrusion");
+    expect(layer.source).toBe("openmaptiles");
+    expect(layer["source-layer"]).toBe("building");
+  });
+
+  it("uses render heights with a zero fallback", () => {
+    expect(layer.paint["fill-extrusion-height"]).toEqual(["coalesce", ["get", "render_height"], 0]);
+    expect(layer.paint["fill-extrusion-base"]).toEqual(["coalesce", ["get", "render_min_height"], 0]);
+  });
+});
+
+describe("mapConfig", () => {
+  it("opens on Auckland CBD", () => {
+    const [lon, lat] = mapConfig.center;
+    expect(lon).toBeCloseTo(174.765, 2);
+    expect(lat).toBeCloseTo(-36.848, 2);
+  });
+});

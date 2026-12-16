@@ -1,0 +1,26 @@
+---
+import Map from "../components/Map.astro";
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Explore Auckland businesses on a 3D map." />
+    <meta name="theme-color" content="#111114" />
+    <title>Haps · Auckland businesses on a map</title>
+  </head>
+  <body>
+    <Map />
+  </body>
+</html>
+
+<style is:global>
+  html,
+  body {
+    margin: 0;
+    height: 100%;
+    background: #111114;
+  }
+</style>
