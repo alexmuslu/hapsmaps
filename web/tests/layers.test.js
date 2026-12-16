@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { mapConfig } from "../src/config/map.js";
-import { buildingLayer, firstSymbolLayerId } from "../src/scripts/layers.js";
+import { buildingLayer, emptyImage, firstSymbolLayerId } from "../src/scripts/layers.js";
 
 describe("firstSymbolLayerId", () => {
   it("returns the first symbol layer so buildings render under labels", () => {
@@ -30,6 +30,18 @@ describe("buildingLayer", () => {
   it("uses render heights with a zero fallback", () => {
     expect(layer.paint["fill-extrusion-height"]).toEqual(["coalesce", ["get", "render_height"], 0]);
     expect(layer.paint["fill-extrusion-base"]).toEqual(["coalesce", ["get", "render_min_height"], 0]);
+  });
+
+  it("is fully opaque so walls do not look see-through up close", () => {
+    expect(layer.paint["fill-extrusion-opacity"]).toBe(1);
+  });
+});
+
+describe("emptyImage", () => {
+  it("is a transparent 1x1 RGBA image for sprites missing from the style", () => {
+    const image = emptyImage();
+    expect([image.width, image.height]).toEqual([1, 1]);
+    expect(Array.from(image.data)).toEqual([0, 0, 0, 0]);
   });
 });
 
