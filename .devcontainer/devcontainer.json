@@ -1,11 +1,10 @@
 {
   "name": "hapsmaps-dev",
-  "image": "mcr.microsoft.com/devcontainers/python:3.12",
-  "features": {
-    "ghcr.io/devcontainers/features/node:1": { "version": "lts" },
-    "ghcr.io/devcontainers/features/github-cli:1": {}
+  "build": {
+    "dockerfile": "Dockerfile",
+    "context": ".."
   },
-  "postCreateCommand": "pip install --user -r etl/requirements.txt",
+  "workspaceFolder": "/workspaces/hapsmaps",
   "forwardPorts": [4321],
   "customizations": {
     "vscode": {
