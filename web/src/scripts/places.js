@@ -32,16 +32,66 @@ function metresToPolygon(polygon, point) {
   return best;
 }
 
+const ADDRESS_WORDS = {
+  street: "st",
+  road: "rd",
+  avenue: "ave",
+  place: "pl",
+  lane: "ln",
+  drive: "dr",
+  terrace: "tce",
+  crescent: "cres",
+  square: "sq",
+  quay: "qy",
+  east: "e",
+  west: "w",
+  north: "n",
+  south: "s",
+};
+
+const normalise = (text) =>
+  (text ?? "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+
+export function addressKey(address) {
+  return normalise(address)
+    .split(" ")
+    .map((word) => ADDRESS_WORDS[word] ?? word)
+    .join(" ");
+}
+
+const union = (a = [], b = []) => [...new Set([...a, ...b])];
+
+export function mergeDuplicates(places) {
+  const merged = new Map();
+  for (const place of places) {
+    const id = `${normalise(place.name)}|${addressKey(place.address)}`;
+    const existing = merged.get(id);
+    if (!existing) {
+      merged.set(id, { ...place });
+      continue;
+    }
+    existing.phones = union(existing.phones, place.phones);
+    existing.websites = union(existing.websites, place.websites);
+    existing.socials = union(existing.socials, place.socials);
+    existing.detailed_category ??= place.detailed_category;
+    existing.category ??= place.category;
+    existing.address ??= place.address;
+  }
+  return [...merged.values()];
+}
+
 export function placesInBuilding(places, polygons, toleranceMetres = 8, otherPolygons = []) {
   const belongs = ({ geometry: { coordinates: point } }) => {
     if (polygons.some((polygon) => polygonContains(polygon, point))) return true;
     if (!polygons.some((polygon) => metresToPolygon(polygon, point) <= toleranceMetres)) return false;
     return !otherPolygons.some((polygon) => polygonContains(polygon, point));
   };
-  return places
-    .filter(belongs)
-    .map((place) => place.properties)
-    .sort((a, b) => (a.name ?? "").localeCompare(b.name ?? ""));
+  return mergeDuplicates(places.filter(belongs).map((place) => place.properties)).sort((a, b) =>
+    (a.name ?? "").localeCompare(b.name ?? ""),
+  );
 }
 
 export function selectionCenter(polygons) {

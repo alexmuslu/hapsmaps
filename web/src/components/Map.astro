@@ -151,6 +151,29 @@
     text-decoration: underline;
   }
 
+  :global(.maplibregl-ctrl-attrib.maplibregl-compact) {
+    min-height: 20px;
+    background: transparent !important;
+    opacity: 0.35;
+    transition: opacity 0.2s;
+  }
+
+  :global(.maplibregl-ctrl-attrib.maplibregl-compact:hover),
+  :global(.maplibregl-ctrl-attrib.maplibregl-compact[open]) {
+    opacity: 1;
+    background: rgba(20, 20, 24, 0.9) !important;
+    color: #a8a8b3;
+  }
+
+  :global(.maplibregl-ctrl-attrib.maplibregl-compact a) {
+    color: #a8a8b3;
+  }
+
+  :global(.maplibregl-ctrl-attrib-button) {
+    filter: invert(1);
+    transform: scale(0.8);
+  }
+
   @media (max-width: 640px) {
     .dialog {
       top: auto;

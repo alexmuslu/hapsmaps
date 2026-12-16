@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { formatCategory, linkLabel, placeView, placesInBuilding, safeUrl, selectionCenter } from "../src/scripts/places.js";
+import {
+  addressKey,
+  formatCategory,
+  linkLabel,
+  mergeDuplicates,
+  placeView,
+  placesInBuilding,
+  safeUrl,
+  selectionCenter,
+} from "../src/scripts/places.js";
 
 const building = [[
   [174.765, -36.848],
@@ -102,5 +111,34 @@ describe("placeView", () => {
 
   it("falls back when the name is missing", () => {
     expect(placeView({}).name).toBe("Unnamed place");
+  });
+});
+
+describe("mergeDuplicates", () => {
+  it("treats street abbreviations and punctuation as the same address", () => {
+    expect(addressKey("290 Queen Street")).toBe(addressKey("290 Queen St."));
+    expect(addressKey("10 Wellesley St East")).toBe(addressKey("10 Wellesley Street E"));
+  });
+
+  it("merges the same business listed twice and keeps every phone and link", () => {
+    const merged = mergeDuplicates([
+      { name: "Auckland Watch Company", category: "watch_store", address: "290 Queen Street", phones: ["+6493034436"], websites: ["https://aucklandwatch.co.nz"] },
+      { name: "Auckland Watch Company", category: "jewelry_store", address: "290 Queen St", phones: ["+64224653212"], websites: ["https://wildwatchrepairs.com"] },
+      { name: "Bentto", category: "restaurant", address: "8/290 Queen St" },
+    ]);
+    expect(merged).toHaveLength(2);
+    expect(merged[0]).toMatchObject({
+      category: "watch_store",
+      phones: ["+6493034436", "+64224653212"],
+      websites: ["https://aucklandwatch.co.nz", "https://wildwatchrepairs.com"],
+    });
+  });
+
+  it("keeps businesses with the same name at different addresses apart", () => {
+    const merged = mergeDuplicates([
+      { name: "Starbucks", address: "1 Queen St" },
+      { name: "Starbucks", address: "200 Queen St" },
+    ]);
+    expect(merged).toHaveLength(2);
   });
 });

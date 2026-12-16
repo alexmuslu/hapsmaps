@@ -10,7 +10,7 @@ import {
   pickPolygon,
   selectedBuildingLayer,
   selectedBuildingSource,
-  selectedPolygons,
+  selectBuilding,
 } from "../src/scripts/layers.js";
 
 const square = (x0, y0, size) => [
@@ -59,6 +59,10 @@ describe("buildingLayer", () => {
 
   it("paints every building in the base colour", () => {
     expect(layer.paint["fill-extrusion-color"]).toBe(mapConfig.buildings.color);
+  });
+
+  it("hides outlines whose building parts are drawn instead", () => {
+    expect(layer.filter).toEqual(["!", ["to-boolean", ["get", "hide_3d"]]]);
   });
 });
 
@@ -109,42 +113,57 @@ describe("pickPolygon", () => {
   });
 });
 
-describe("selectedPolygons", () => {
-  const feature = (id, ...polygons) => ({
+describe("selectBuilding", () => {
+  const feature = (id, polygons, properties = {}) => ({
     id,
     geometry: { type: "MultiPolygon", coordinates: polygons.map((ring) => [ring]) },
-    properties: { render_height: 5, render_min_height: 0 },
+    properties: { render_height: 5, render_min_height: 0, ...properties },
   });
+  const ids = (result) => result.parts.map((part) => part.id).sort((a, b) => a - b);
 
   it("selects one building out of a tile-wide merged feature", () => {
-    const seed = feature(1, square(0, 0, 1), square(3, 0, 1), square(6, 0, 1));
-    const parts = selectedPolygons([seed], seed, [3.5, 0.5]);
+    const seed = feature(1, [square(0, 0, 1), square(3, 0, 1), square(6, 0, 1)]);
+    const { parts } = selectBuilding([seed], seed, [3.5, 0.5]);
     expect(parts.map((part) => part.polygon)).toEqual([[square(3, 0, 1)]]);
   });
 
   it("adds the same building's piece from the neighbouring tile but not its neighbours", () => {
-    const seed = feature(1, square(0, 0, 2), square(10, 0, 1));
-    const nextTile = feature(1, square(1.5, 0, 2), square(4, 0, 1));
-    const other = feature(2, square(0, 2.5, 1));
-    const parts = selectedPolygons([seed, nextTile, other], seed, [1, 1]);
+    const seed = feature(1, [square(0, 0, 2), square(10, 0, 1)]);
+    const nextTile = feature(1, [square(1.5, 0, 2), square(4, 0, 1)]);
+    const other = feature(2, [square(0, 2.5, 1)]);
+    const { parts } = selectBuilding([seed, nextTile, other], seed, [1, 1]);
     expect(parts.map((part) => part.polygon)).toEqual([[square(0, 0, 2)], [square(1.5, 0, 2)]]);
   });
 
-  it("selects every part of a building drawn as a podium with towers", () => {
-    const podium = feature(10, square(0, 0, 10));
-    const tower = feature(11, square(1, 1, 2));
-    const secondTower = feature(12, square(6, 6, 2));
-    const nextDoor = feature(13, square(10, 0, 5));
-    const parts = selectedPolygons([podium, tower, secondTower, nextDoor], tower, [2, 2]);
-    expect(parts.map((part) => part.id).sort()).toEqual([10, 11, 12]);
+  it("selects every part inside the hidden outline, whichever part is clicked", () => {
+    const outline = feature(100, [square(0, 0, 10)], { hide_3d: true });
+    const podium = feature(10, [square(0, 0, 10)], { render_height: 10 });
+    const tower = feature(11, [square(1, 1, 3)], { render_height: 180 });
+    const crown = feature(12, [square(1.5, 1.5, 1)], { render_height: 185 });
+    const nextDoor = feature(13, [square(10, 0, 5)], { render_height: 117 });
+    const features = [outline, podium, tower, crown, nextDoor];
+    const fromPodium = selectBuilding(features, podium, [8, 8]);
+    const fromCrown = selectBuilding(features, crown, [2, 2]);
+    expect(ids(fromPodium)).toEqual([10, 11, 12]);
+    expect(ids(fromCrown)).toEqual([10, 11, 12]);
+    expect(fromPodium.footprints).toEqual([[square(0, 0, 10)]]);
+  });
+
+  it("adds roof parts that sit on a building without an outline", () => {
+    const body = feature(20, [square(0, 0, 4)], { render_height: 30 });
+    const roof = feature(21, [square(1, 1, 1)], { render_height: 34, render_min_height: 30 });
+    const tallNeighbourOnPodium = feature(22, [square(2, 2, 1)], { render_height: 90 });
+    const { parts } = selectBuilding([body, roof, tallNeighbourOnPodium], body, [0.5, 0.5]);
+    expect(parts.map((part) => part.id)).toEqual([20, 21]);
   });
 });
 
 describe("allPolygons", () => {
-  it("flattens polygons and multipolygons into single footprints", () => {
+  it("flattens visible polygons and multipolygons into single footprints", () => {
     const features = [
-      { geometry: { type: "Polygon", coordinates: [square(0, 0, 1)] } },
-      { geometry: { type: "MultiPolygon", coordinates: [[square(2, 0, 1)], [square(4, 0, 1)]] } },
+      { geometry: { type: "Polygon", coordinates: [square(0, 0, 1)] }, properties: {} },
+      { geometry: { type: "MultiPolygon", coordinates: [[square(2, 0, 1)], [square(4, 0, 1)]] }, properties: {} },
+      { geometry: { type: "Polygon", coordinates: [square(9, 0, 1)] }, properties: { hide_3d: true } },
     ];
     expect(allPolygons(features)).toHaveLength(3);
   });

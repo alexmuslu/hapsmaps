@@ -16,6 +16,7 @@ export function createMap(container, config = mapConfig, handlers = {}) {
     pitch: config.pitch,
     bearing: config.bearing,
     maxPitch: config.maxPitch,
+    attributionControl: { compact: true },
   });
   map.setMissingStyleImageResolver((id) => {
     if (!map.hasImage(id)) map.addImage(id, emptyImage());
@@ -23,6 +24,9 @@ export function createMap(container, config = mapConfig, handlers = {}) {
   map.addControl(new NavigationControl({ visualizePitch: true }), "top-right");
   const ready = new Promise((resolve) => {
     map.on("load", () => {
+      const attribution = map.getContainer().querySelector(".maplibregl-ctrl-attrib");
+      attribution?.removeAttribute("open");
+      attribution?.classList.remove("maplibregl-compact-show");
       const beforeId = labelLayerId(map.getStyle().layers);
       map.addLayer(buildingLayer(config.buildings), beforeId);
       map.addSource("selected-building", selectedBuildingSource());

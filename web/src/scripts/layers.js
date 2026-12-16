@@ -6,6 +6,8 @@ export function labelLayerId(layers) {
 const HEIGHT = ["coalesce", ["get", "render_height"], 0];
 const BASE = ["coalesce", ["get", "render_min_height"], 0];
 
+export const VISIBLE_BUILDINGS = ["!", ["to-boolean", ["get", "hide_3d"]]];
+
 export function buildingLayer({ source, sourceLayer, color, opacity, minZoom }) {
   return {
     id: "buildings-3d",
@@ -13,6 +15,7 @@ export function buildingLayer({ source, sourceLayer, color, opacity, minZoom }) 
     source,
     "source-layer": sourceLayer,
     minzoom: minZoom,
+    filter: VISIBLE_BUILDINGS,
     paint: {
       "fill-extrusion-color": color,
       "fill-extrusion-height": HEIGHT,
@@ -77,40 +80,72 @@ function polygonsOverlap(a, b) {
   return a[0].some((vertex) => polygonContains(b, vertex)) || b[0].some((vertex) => polygonContains(a, vertex));
 }
 
-function samePiece(a, b) {
-  return a.id === b.id && polygonsOverlap(a.polygon, b.polygon);
-}
+const isHidden = (properties) => properties?.hide_3d === true || properties?.hide_3d === "true";
+const key = (polygon) => JSON.stringify(polygon[0][0]);
 
-function stacked(a, b) {
-  return polygonContains(b.polygon, centroid(a.polygon[0])) || polygonContains(a.polygon, centroid(b.polygon[0]));
+function pieces(features) {
+  const seen = new Set();
+  return features
+    .flatMap((feature) =>
+      polygons(feature.geometry).map((polygon) => ({
+        id: feature.id,
+        polygon,
+        properties: feature.properties,
+        hidden: isHidden(feature.properties),
+      })),
+    )
+    .filter((piece) => {
+      const id = `${piece.id}|${piece.hidden}|${key(piece.polygon)}`;
+      return !seen.has(id) && seen.add(id);
+    });
 }
 
 export function allPolygons(features) {
-  return features.flatMap((feature) => polygons(feature.geometry));
+  return pieces(features)
+    .filter((piece) => !piece.hidden)
+    .map((piece) => piece.polygon);
 }
 
-export function selectedPolygons(features, seed, point) {
+function sitsOn(candidate, part) {
+  return (candidate.properties?.render_min_height ?? 0) > 0 && polygonContains(part.polygon, centroid(candidate.polygon[0]));
+}
+
+export function selectBuilding(features, seed, point) {
   const first = pickPolygon(seed.geometry, point);
-  if (!first) return [];
-  const pool = features.flatMap((feature) =>
-    polygons(feature.geometry).map((polygon) => ({ id: feature.id, polygon, properties: feature.properties })),
-  );
-  const key = (polygon) => JSON.stringify(polygon[0][0]);
-  const selected = [{ id: seed.id, polygon: first, properties: seed.properties }];
+  if (!first) return { parts: [], footprints: [] };
+  const all = pieces(features);
+  const visible = all.filter((piece) => !piece.hidden);
+  const start = visible.find((piece) => key(piece.polygon) === key(first)) ?? { id: seed.id, polygon: first, properties: seed.properties };
+
+  const outline = all.find((piece) => piece.hidden && polygonContains(piece.polygon, centroid(first[0])));
+  if (outline) {
+    const outlines = all.filter((piece) => piece.hidden && piece.id === outline.id);
+    const inside = (piece) => outlines.some((o) => polygonContains(o.polygon, centroid(piece.polygon[0])));
+    const parts = visible.filter(inside);
+    return {
+      parts: parts.some((part) => key(part.polygon) === key(first)) ? parts : [start, ...parts],
+      footprints: outlines.map((o) => o.polygon),
+    };
+  }
+
+  const selected = [start];
   const seen = new Set([key(first)]);
   let added = true;
   while (added) {
     added = false;
-    for (const candidate of pool) {
+    for (const candidate of visible) {
       if (seen.has(key(candidate.polygon))) continue;
-      if (selected.some((part) => samePiece(candidate, part) || stacked(candidate, part))) {
+      const joins = selected.some(
+        (part) => (candidate.id === part.id && polygonsOverlap(candidate.polygon, part.polygon)) || sitsOn(candidate, part),
+      );
+      if (joins) {
         seen.add(key(candidate.polygon));
         selected.push(candidate);
         added = true;
       }
     }
   }
-  return selected;
+  return { parts: selected, footprints: selected.map((part) => part.polygon) };
 }
 
 function pushOut(ring, metres) {
