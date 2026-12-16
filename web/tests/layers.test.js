@@ -3,9 +3,10 @@ import { mapConfig } from "../src/config/map.js";
 import {
   buildingAt,
   buildingLayer,
-  buildingParts,
+  connectedParts,
   containsPoint,
   emptyImage,
+  highlightFeature,
   labelLayerId,
   pinLayers,
   pinsSource,
@@ -68,7 +69,7 @@ describe("selectedBuildingLayer", () => {
   it("extrudes the selected footprint in blue from its own GeoJSON source", () => {
     expect(layer.source).toBe("selected-building");
     expect(layer.paint["fill-extrusion-color"]).toBe(mapConfig.buildings.selectedColor);
-    expect(layer.paint["fill-extrusion-height"]).toEqual(["coalesce", ["get", "render_height"], 0]);
+    expect(layer.paint["fill-extrusion-height"]).toEqual(["+", ["coalesce", ["get", "render_height"], 0], 0.4]);
   });
 
   it("starts with an empty selection", () => {
@@ -133,24 +134,41 @@ describe("buildingAt", () => {
   });
 });
 
-describe("buildingParts", () => {
-  const cbd = [174.765, -36.848];
-  const part = (id, lon, lat, height = 30) => ({
-    id,
-    geometry: { type: "Polygon", coordinates: [square(lon, lat, 0.0002)] },
-    properties: { render_height: height, render_min_height: 0 },
+describe("connectedParts", () => {
+  const piece = (id, x0, size = 1) => ({ id, geometry: { type: "Polygon", coordinates: [square(x0, 0, size)] } });
+
+  it("joins overlapping tile pieces of the clicked building", () => {
+    const seed = piece(7, 0, 2);
+    const features = [seed, piece(7, 1.5, 2), piece(7, 3, 2)];
+    expect(connectedParts(features, seed)).toHaveLength(3);
   });
 
-  it("keeps tile pieces of the clicked building and drops far buildings that share its id", () => {
-    const features = [part(7, 174.765, -36.848), part(7, 174.7652, -36.848), part(7, 174.78, -36.86), part(8, 174.765, -36.848)];
-    const parts = buildingParts(features, 7, cbd);
-    expect(parts).toHaveLength(2);
-    expect(parts.every((feature) => feature.type === "Feature" && feature.properties.render_height === 30)).toBe(true);
+  it("ignores neighbours and far buildings that only share the id", () => {
+    const seed = piece(7, 0);
+    const features = [seed, piece(7, 1.2), piece(7, 50), piece(8, 0.5)];
+    expect(connectedParts(features, seed)).toEqual([seed]);
+  });
+});
+
+describe("highlightFeature", () => {
+  const building = {
+    id: 3,
+    geometry: { type: "Polygon", coordinates: [square(174.765, -36.848, 0.0002)] },
+    properties: { render_height: 42, render_min_height: 0, extra: "dropped" },
+  };
+  const highlight = highlightFeature(building);
+
+  it("grows the footprint slightly so blue walls sit in front of grey ones", () => {
+    const [[outer]] = highlight.geometry.coordinates;
+    expect(outer[0][0]).toBeLessThan(174.765);
+    expect(outer[0][1]).toBeLessThan(-36.848);
+    expect(outer[2][0]).toBeGreaterThan(174.7652);
   });
 
-  it("keeps a large footprint that contains the click even when its corners are far away", () => {
-    const mall = { id: 9, geometry: { type: "Polygon", coordinates: [square(174.76, -36.852, 0.01)] }, properties: {} };
-    expect(buildingParts([mall], 9, cbd)).toHaveLength(1);
+  it("returns plain GeoJSON the map worker can copy", () => {
+    expect(highlight.geometry.type).toBe("MultiPolygon");
+    expect(highlight.properties).toEqual({ render_height: 42, render_min_height: 0 });
+    expect(() => structuredClone(highlight)).not.toThrow();
   });
 });
 

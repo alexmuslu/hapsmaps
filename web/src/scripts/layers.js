@@ -34,34 +34,73 @@ export function selectedBuildingLayer({ selectedColor, minZoom }) {
     minzoom: minZoom,
     paint: {
       "fill-extrusion-color": selectedColor,
-      "fill-extrusion-height": HEIGHT,
+      "fill-extrusion-height": ["+", HEIGHT, 0.4],
       "fill-extrusion-base": BASE,
-      "fill-extrusion-opacity": 0.9,
+      "fill-extrusion-opacity": 0.95,
     },
   };
 }
 
-function metresBetween([lon1, lat1], [lon2, lat2]) {
-  const x = (lon2 - lon1) * 111320 * Math.cos((((lat1 + lat2) / 2) * Math.PI) / 180);
-  const y = (lat2 - lat1) * 110540;
-  return Math.hypot(x, y);
-}
+const METRES_PER_DEGREE_LAT = 110540;
+const metresPerDegreeLon = (lat) => 111320 * Math.cos((lat * Math.PI) / 180);
 
-function outerRings(geometry) {
-  if (geometry.type === "Polygon") return [geometry.coordinates[0]];
-  if (geometry.type === "MultiPolygon") return geometry.coordinates.map((polygon) => polygon[0]);
+function polygons(geometry) {
+  if (geometry.type === "Polygon") return [geometry.coordinates];
+  if (geometry.type === "MultiPolygon") return geometry.coordinates;
   return [];
 }
 
-export function buildingParts(features, id, near, maxMetres = 150) {
-  return features
-    .filter((feature) => feature.id === id)
-    .filter(
-      (feature) =>
-        containsPoint(feature.geometry, near) ||
-        outerRings(feature.geometry).some((ring) => ring.some((point) => metresBetween(point, near) <= maxMetres)),
-    )
-    .map((feature) => ({ type: "Feature", geometry: feature.geometry, properties: feature.properties }));
+function vertices(geometry) {
+  return polygons(geometry).flatMap(([outer]) => outer);
+}
+
+function overlaps(a, b) {
+  return vertices(a).some((point) => containsPoint(b, point)) || vertices(b).some((point) => containsPoint(a, point));
+}
+
+export function connectedParts(features, seed) {
+  const key = (feature) => JSON.stringify(vertices(feature.geometry)[0]);
+  const selected = [seed];
+  const seen = new Set([key(seed)]);
+  const candidates = features.filter((feature) => feature.id === seed.id);
+  let added = true;
+  while (added) {
+    added = false;
+    for (const feature of candidates) {
+      if (seen.has(key(feature))) continue;
+      if (selected.some((part) => overlaps(feature.geometry, part.geometry))) {
+        seen.add(key(feature));
+        selected.push(feature);
+        added = true;
+      }
+    }
+  }
+  return selected;
+}
+
+function pushOut(ring, metres) {
+  const lon0 = ring.reduce((sum, [lon]) => sum + lon, 0) / ring.length;
+  const lat0 = ring.reduce((sum, [, lat]) => sum + lat, 0) / ring.length;
+  const kx = metresPerDegreeLon(lat0);
+  return ring.map(([lon, lat]) => {
+    const dx = (lon - lon0) * kx;
+    const dy = (lat - lat0) * METRES_PER_DEGREE_LAT;
+    const length = Math.hypot(dx, dy) || 1;
+    const scale = 1 + metres / length;
+    return [lon0 + (dx * scale) / kx, lat0 + (dy * scale) / METRES_PER_DEGREE_LAT];
+  });
+}
+
+export function highlightFeature(feature, metres = 0.3) {
+  const grow = (polygon) => polygon.map((ring) => pushOut(ring, metres));
+  return {
+    type: "Feature",
+    geometry: { type: "MultiPolygon", coordinates: polygons(feature.geometry).map(grow) },
+    properties: {
+      render_height: feature.properties?.render_height ?? 0,
+      render_min_height: feature.properties?.render_min_height ?? 0,
+    },
+  };
 }
 
 export function pinsSource({ url, clusterMaxZoom, clusterRadius }) {
