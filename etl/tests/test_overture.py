@@ -1,7 +1,7 @@
 import duckdb
 import pytest
 
-from hapsmaps.overture import build_query, latest_release, load_region, to_geojson
+from hapsmaps.overture import build_query, latest_release, load_region
 
 REGION_TOML = """
 [test_region]
@@ -48,20 +48,6 @@ def test_build_query_uses_path_and_bbox(config_path):
     assert "read_parquet('az://release/x/*'" in query
     assert "bbox.xmin >= 174.75" in query
     assert "bbox.ymax <= -36.84" in query
-
-
-def test_to_geojson_builds_point_features():
-    result = to_geojson(
-        rows=[("p1", "Cafe", 174.765, -36.848)],
-        columns=["id", "name", "lon", "lat"],
-        metadata={"count": 1},
-    )
-    feature = result["features"][0]
-    assert result["type"] == "FeatureCollection"
-    assert result["metadata"] == {"count": 1}
-    assert feature["id"] == "p1"
-    assert feature["geometry"] == {"type": "Point", "coordinates": [174.765, -36.848]}
-    assert feature["properties"] == {"id": "p1", "name": "Cafe"}
 
 
 def test_query_filters_by_bbox_on_overture_shaped_parquet(tmp_path, config_path):

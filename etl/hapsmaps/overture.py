@@ -1,5 +1,4 @@
 import argparse
-import json
 import tomllib
 from pathlib import Path
 
@@ -73,21 +72,6 @@ def build_query(path, region):
     """
 
 
-def to_geojson(rows, columns, metadata):
-    features = []
-    for row in rows:
-        properties = dict(zip(columns, row))
-        lon = properties.pop("lon")
-        lat = properties.pop("lat")
-        features.append({
-            "type": "Feature",
-            "id": properties["id"],
-            "geometry": {"type": "Point", "coordinates": [lon, lat]},
-            "properties": properties,
-        })
-    return {"type": "FeatureCollection", "metadata": metadata, "features": features}
-
-
 def extract(region_key, release, source, output_dir=OUTPUT_DIR):
     region = load_region(region_key)
     con = connect(source)
@@ -95,20 +79,14 @@ def extract(region_key, release, source, output_dir=OUTPUT_DIR):
     path = SOURCES[source].format(release=release)
     output_dir.mkdir(parents=True, exist_ok=True)
     parquet_path = output_dir / f"{region_key}_{release}.parquet"
-    geojson_path = output_dir / f"{region_key}.geojson"
 
     print(f"Region: {region['name']} | release: {release} | source: {source}")
     con.sql(f"COPY ({build_query(path, region)}) TO '{parquet_path}' (FORMAT parquet)")
 
-    relation = con.sql(f"SELECT * FROM read_parquet('{parquet_path}') ORDER BY id")
-    rows = relation.fetchall()
-    metadata = {"region": region_key, "release": release, "source": source, "count": len(rows)}
-    geojson_path.write_text(json.dumps(to_geojson(rows, relation.columns, metadata), ensure_ascii=False))
-
-    print(f"Places: {len(rows)}")
+    count = con.sql(f"SELECT count(*) FROM read_parquet('{parquet_path}')").fetchall()[0][0]
+    print(f"Places: {count}")
     print(f"Parquet: {parquet_path}")
-    print(f"GeoJSON: {geojson_path} ({geojson_path.stat().st_size / 1024:.0f} KiB)")
-    return len(rows)
+    return count
 
 
 def main():
