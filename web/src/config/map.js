@@ -9,7 +9,16 @@ export const mapConfig = {
     source: "openmaptiles",
     sourceLayer: "building",
     color: "#34343a",
+    selectedColor: "#1e90ff",
     opacity: 0.7,
     minZoom: 14,
+  },
+  pins: {
+    url: "/data/pins/auckland_cbd.geojson",
+    clusterMaxZoom: 16,
+    clusterRadius: 48,
+    color: "#4fd1c5",
+    outline: "#111114",
+    font: "Noto Sans Regular",
   },
 };
