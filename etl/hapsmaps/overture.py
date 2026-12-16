@@ -39,8 +39,11 @@ def connect(source=None):
     return con
 
 
-def latest_release(con):
-    return con.sql(f"SELECT latest FROM read_json_auto('{STAC_CATALOG}')").fetchone()[0]
+def latest_release(con, catalog=STAC_CATALOG):
+    rows = con.sql(f"SELECT latest FROM read_json_auto('{catalog}')").fetchall()
+    if not rows or not rows[0][0]:
+        raise RuntimeError(f"No 'latest' release found in {catalog}")
+    return rows[0][0]
 
 
 def build_query(path, region):

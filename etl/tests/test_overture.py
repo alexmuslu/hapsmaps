@@ -1,7 +1,7 @@
 import duckdb
 import pytest
 
-from hapsmaps.overture import build_query, load_region, to_geojson
+from hapsmaps.overture import build_query, latest_release, load_region, to_geojson
 
 REGION_TOML = """
 [test_region]
@@ -98,3 +98,9 @@ def test_query_filters_by_bbox_on_overture_shaped_parquet(tmp_path, config_path)
     assert records[0]["category"] == "coffee_shop"
     assert records[0]["address"] == "1 Queen Street"
     assert records[0]["lon"] == pytest.approx(174.765)
+
+
+def test_latest_release_reads_catalog(tmp_path):
+    catalog = tmp_path / "catalog.json"
+    catalog.write_text('{"type": "Catalog", "latest": "2026-12-17.0"}')
+    assert latest_release(duckdb.connect(), str(catalog)) == "2026-12-17.0"
