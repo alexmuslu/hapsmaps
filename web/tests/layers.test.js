@@ -1,20 +1,22 @@
 import { describe, expect, it } from "vitest";
 import { mapConfig } from "../src/config/map.js";
-import { buildingLayer, emptyImage, firstSymbolLayerId } from "../src/scripts/layers.js";
+import { buildingLayer, emptyImage, labelLayerId } from "../src/scripts/layers.js";
 
-describe("firstSymbolLayerId", () => {
-  it("returns the first symbol layer so buildings render under labels", () => {
+describe("labelLayerId", () => {
+  it("returns the first label above every shape layer so roads never paint over buildings", () => {
     const layers = [
       { id: "background", type: "background" },
       { id: "water", type: "fill" },
-      { id: "road-label", type: "symbol" },
-      { id: "place-label", type: "symbol" },
+      { id: "water_name", type: "symbol" },
+      { id: "road", type: "line" },
+      { id: "place_label", type: "symbol" },
+      { id: "road_label", type: "symbol" },
     ];
-    expect(firstSymbolLayerId(layers)).toBe("road-label");
+    expect(labelLayerId(layers)).toBe("place_label");
   });
 
-  it("returns undefined when the style has no labels", () => {
-    expect(firstSymbolLayerId([{ id: "water", type: "fill" }])).toBeUndefined();
+  it("returns undefined when the style has no labels on top", () => {
+    expect(labelLayerId([{ id: "water", type: "fill" }, { id: "road", type: "line" }])).toBeUndefined();
   });
 });
 

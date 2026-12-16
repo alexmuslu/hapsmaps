@@ -1,5 +1,6 @@
-export function firstSymbolLayerId(layers) {
-  return layers.find((layer) => layer.type === "symbol")?.id;
+export function labelLayerId(layers) {
+  const lastShapeIndex = layers.findLastIndex((layer) => layer.type !== "symbol");
+  return layers.slice(lastShapeIndex + 1).find((layer) => layer.type === "symbol")?.id;
 }
 
 export function buildingLayer({ source, sourceLayer, color, opacity, minZoom }) {
