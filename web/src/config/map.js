@@ -5,6 +5,7 @@ export const mapConfig = {
   pitch: 60,
   bearing: -17,
   maxPitch: 75,
+  focusZoom: 17,
   buildings: {
     source: "openmaptiles",
     sourceLayer: "building",
@@ -15,5 +16,6 @@ export const mapConfig = {
   },
   places: {
     url: "/data/pins/auckland_cbd.geojson",
+    toleranceMetres: 8,
   },
 };

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { mapConfig } from "../src/config/map.js";
 import {
+  allPolygons,
   buildingLayer,
   containsPoint,
   emptyImage,
@@ -136,6 +137,16 @@ describe("selectedPolygons", () => {
     const nextDoor = feature(13, square(10, 0, 5));
     const parts = selectedPolygons([podium, tower, secondTower, nextDoor], tower, [2, 2]);
     expect(parts.map((part) => part.id).sort()).toEqual([10, 11, 12]);
+  });
+});
+
+describe("allPolygons", () => {
+  it("flattens polygons and multipolygons into single footprints", () => {
+    const features = [
+      { geometry: { type: "Polygon", coordinates: [square(0, 0, 1)] } },
+      { geometry: { type: "MultiPolygon", coordinates: [[square(2, 0, 1)], [square(4, 0, 1)]] } },
+    ];
+    expect(allPolygons(features)).toHaveLength(3);
   });
 });
 

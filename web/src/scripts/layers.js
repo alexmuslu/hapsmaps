@@ -85,6 +85,10 @@ function stacked(a, b) {
   return polygonContains(b.polygon, centroid(a.polygon[0])) || polygonContains(a.polygon, centroid(b.polygon[0]));
 }
 
+export function allPolygons(features) {
+  return features.flatMap((feature) => polygons(feature.geometry));
+}
+
 export function selectedPolygons(features, seed, point) {
   const first = pickPolygon(seed.geometry, point);
   if (!first) return [];

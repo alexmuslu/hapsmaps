@@ -1,14 +1,165 @@
 <div id="map" role="application" aria-label="Map of Auckland businesses"></div>
 
-<script>
-  import { createMap } from "../scripts/map.js";
+<aside id="place-dialog" class="dialog" role="dialog" aria-labelledby="place-dialog-title" hidden>
+  <header class="dialog-header">
+    <h2 id="place-dialog-title" data-title></h2>
+    <button type="button" class="dialog-close" aria-label="Close" data-close>&times;</button>
+  </header>
+  <p class="dialog-empty" data-empty hidden>No businesses found in this building yet.</p>
+  <ul class="dialog-list" data-list></ul>
+</aside>
 
-  createMap("map");
+<script>
+  import { mapConfig } from "../config/map.js";
+  import { createDialog } from "../scripts/dialog.js";
+  import { createMap } from "../scripts/map.js";
+  import { placesInBuilding, selectionCenter } from "../scripts/places.js";
+
+  const placesRequest = fetch(mapConfig.places.url)
+    .then((response) => (response.ok ? response.json() : { features: [] }))
+    .then((data) => data.features ?? [])
+    .catch(() => []);
+
+  let selection;
+  const dialog = createDialog(document.getElementById("place-dialog"), {
+    onClose: () => selection?.clear(),
+  });
+
+  const { map, ready } = createMap("map", mapConfig, {
+    onSelect: async (polygons, otherPolygons) => {
+      const places = placesInBuilding(await placesRequest, polygons, mapConfig.places.toleranceMetres, otherPolygons);
+      dialog.show(places);
+      map.easeTo({
+        center: selectionCenter(polygons),
+        zoom: Math.max(map.getZoom(), mapConfig.focusZoom),
+        offset: dialog.offset(),
+        duration: 700,
+      });
+    },
+    onClear: () => dialog.hide(),
+  });
+
+  ready.then((interactions) => {
+    selection = interactions;
+  });
 </script>
 
 <style>
   #map {
     position: fixed;
     inset: 0;
+  }
+
+  .dialog {
+    position: fixed;
+    top: 16px;
+    right: 56px;
+    bottom: 16px;
+    width: min(380px, calc(100vw - 32px));
+    display: flex;
+    flex-direction: column;
+    background: rgba(20, 20, 24, 0.94);
+    color: #e8e8ec;
+    border: 1px solid #2c2c33;
+    border-radius: 14px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    backdrop-filter: blur(6px);
+  }
+
+  .dialog[hidden] {
+    display: none;
+  }
+
+  .dialog-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 16px;
+    border-bottom: 1px solid #2c2c33;
+  }
+
+  .dialog-header h2 {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 600;
+  }
+
+  .dialog-close {
+    border: 0;
+    background: transparent;
+    color: #a8a8b3;
+    font-size: 1.5rem;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .dialog-close:hover {
+    color: #ffffff;
+  }
+
+  .dialog-empty {
+    margin: 0;
+    padding: 16px;
+    color: #a8a8b3;
+  }
+
+  .dialog-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    overflow-y: auto;
+  }
+
+  .dialog-list :global(.place) {
+    padding: 12px 16px;
+    border-bottom: 1px solid #24242a;
+  }
+
+  .dialog-list :global(.place-name) {
+    margin: 0 0 2px;
+    font-size: 0.95rem;
+    font-weight: 600;
+  }
+
+  .dialog-list :global(.place-category) {
+    margin: 0;
+    color: #1e90ff;
+    font-size: 0.8rem;
+  }
+
+  .dialog-list :global(.place-address) {
+    margin: 4px 0 0;
+    color: #a8a8b3;
+    font-size: 0.85rem;
+  }
+
+  .dialog-list :global(.place-links) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    margin: 6px 0 0;
+    font-size: 0.85rem;
+  }
+
+  .dialog-list :global(.place-links a) {
+    color: #8ab4ff;
+    text-decoration: none;
+  }
+
+  .dialog-list :global(.place-links a:hover) {
+    text-decoration: underline;
+  }
+
+  @media (max-width: 640px) {
+    .dialog {
+      top: auto;
+      right: 0;
+      bottom: 0;
+      left: 0;
+      width: auto;
+      max-height: 55vh;
+      border-radius: 14px 14px 0 0;
+    }
   }
 </style>

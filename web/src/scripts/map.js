@@ -7,7 +7,7 @@ import { buildingLayer, emptyImage, labelLayerId, selectedBuildingLayer, selecte
 
 setWorkerUrl(workerUrl);
 
-export function createMap(container, config = mapConfig) {
+export function createMap(container, config = mapConfig, handlers = {}) {
   const map = new Map({
     container,
     style: config.style,
@@ -21,12 +21,14 @@ export function createMap(container, config = mapConfig) {
     if (!map.hasImage(id)) map.addImage(id, emptyImage());
   });
   map.addControl(new NavigationControl({ visualizePitch: true }), "top-right");
-  map.on("load", () => {
-    const beforeId = labelLayerId(map.getStyle().layers);
-    map.addLayer(buildingLayer(config.buildings), beforeId);
-    map.addSource("selected-building", selectedBuildingSource());
-    map.addLayer(selectedBuildingLayer(config.buildings), beforeId);
-    bindInteractions(map, config);
+  const ready = new Promise((resolve) => {
+    map.on("load", () => {
+      const beforeId = labelLayerId(map.getStyle().layers);
+      map.addLayer(buildingLayer(config.buildings), beforeId);
+      map.addSource("selected-building", selectedBuildingSource());
+      map.addLayer(selectedBuildingLayer(config.buildings), beforeId);
+      resolve(bindInteractions(map, config, handlers));
+    });
   });
-  return map;
+  return { map, ready };
 }

@@ -1,20 +1,34 @@
-import { highlightFeature, selectedPolygons } from "./layers.js";
+import { allPolygons, highlightFeature, selectedPolygons } from "./layers.js";
 
-export function bindInteractions(map, { buildings }) {
+export function bindInteractions(map, { buildings }, { onSelect = () => {}, onClear = () => {} } = {}) {
   const footprints = () => map.querySourceFeatures(buildings.source, { sourceLayer: buildings.sourceLayer });
   const firstAt = (point, layer) => map.queryRenderedFeatures(point, { layers: [layer] })[0];
-
-  const showSelection = (parts) => {
+  const draw = (parts) => {
     map.getSource("selected-building").setData({ type: "FeatureCollection", features: parts.map((part) => highlightFeature(part)) });
+  };
+
+  const clear = () => {
+    draw([]);
+    onClear();
   };
 
   map.on("click", (event) => {
     if (firstAt(event.point, "buildings-selected")) {
-      showSelection([]);
+      clear();
       return;
     }
     const seed = firstAt(event.point, "buildings-3d");
-    showSelection(seed ? selectedPolygons(footprints(), seed, [event.lngLat.lng, event.lngLat.lat]) : []);
+    const features = seed ? footprints() : [];
+    const parts = seed ? selectedPolygons(features, seed, [event.lngLat.lng, event.lngLat.lat]) : [];
+    if (parts.length === 0) {
+      clear();
+      return;
+    }
+    draw(parts);
+    const selected = parts.map((part) => part.polygon);
+    const key = (polygon) => JSON.stringify(polygon[0][0]);
+    const selectedKeys = new Set(selected.map(key));
+    onSelect(selected, allPolygons(features).filter((polygon) => !selectedKeys.has(key(polygon))));
   });
 
   for (const layer of ["buildings-3d", "buildings-selected"]) {
@@ -25,4 +39,6 @@ export function bindInteractions(map, { buildings }) {
       map.getCanvas().style.cursor = "";
     });
   }
+
+  return { clear };
 }
