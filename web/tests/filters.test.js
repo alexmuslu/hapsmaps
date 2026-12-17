@@ -3,6 +3,7 @@ import { GROUPS, groupOf } from "../src/config/groups.js";
 import { categoryIndex, colourBands, dominantGroup, emptyFilter, isActive, matches, searchCategories } from "../src/scripts/filters.js";
 import { filteredBuildings } from "../src/scripts/highlights.js";
 import { paint } from "../src/scripts/interactions.js";
+import { bandPattern, patternId } from "../src/scripts/patterns.js";
 
 const place = (group, category = "restaurant", extra = {}) => ({ group, category, ...extra });
 const pin = (properties, point) => ({ type: "Feature", geometry: { type: "Point", coordinates: point }, properties });
@@ -138,17 +139,50 @@ describe("paint", () => {
   const feature = () => ({ type: "Feature", geometry: {}, properties: { render_min_height: 10, render_height: 110 } });
 
   it("colours a whole building with one colour", () => {
-    expect(paint(feature(), "#e5484d")[0].properties.color).toBe("#e5484d");
+    expect(paint(feature(), "#e5484d").properties.color).toBe("#e5484d");
   });
 
-  it("stacks colour bands from the base to the roof without overlapping walls", () => {
-    const bands = paint(feature(), [
+  it("gives a mixed building a diagonal band pattern instead of a colour", () => {
+    const bands = [
       { color: "#338ced", share: 0.75 },
       { color: "#ee8a1f", share: 0.25 },
-    ]);
-    expect(bands.map((band) => band.properties)).toEqual([
-      { render_min_height: 10, render_height: 84.6, color: "#338ced" },
-      { render_min_height: 85, render_height: 110, color: "#ee8a1f" },
-    ]);
+    ];
+    const painted = paint(feature(), bands);
+    expect(painted.properties.pattern).toBe(patternId(bands));
+    expect(painted.properties.color).toBeUndefined();
+  });
+});
+
+describe("bandPattern", () => {
+  const bands = [
+    { color: "#338ced", share: 0.75 },
+    { color: "#ee8a1f", share: 0.25 },
+  ];
+  const image = bandPattern(bands, 64);
+  const pixel = (x, y) => Array.from(image.data.slice((y * 64 + x) * 4, (y * 64 + x) * 4 + 4));
+
+  it("draws stripes whose width follows each group's share", () => {
+    let blue = 0;
+    for (let i = 0; i < 64 * 64; i++) if (image.data[i * 4] === 0x33 && image.data[i * 4 + 2] === 0xed) blue += 1;
+    expect(blue / (64 * 64)).toBeGreaterThan(0.7);
+    expect(blue / (64 * 64)).toBeLessThan(0.8);
+  });
+
+  it("runs diagonally and tiles without a seam", () => {
+    expect(pixel(10, 20)).toEqual(pixel(20, 10));
+    expect(pixel(0, 5)).toEqual(pixel(5, 0));
+    expect(pixel(63, 0)[3]).toBe(255);
+  });
+
+  it("blends the edges between stripes instead of leaving hard pixels", () => {
+    const edge = Math.round(64 * 0.75);
+    const blended = pixel(edge - 1, 0);
+    expect(blended[0]).toBeGreaterThan(0x33);
+    expect(blended[0]).toBeLessThan(0xee);
+  });
+
+  it("names identical band sets the same so images are reused", () => {
+    expect(patternId(bands)).toBe(patternId([...bands]));
+    expect(patternId(bands)).not.toBe(patternId([bands[1], bands[0]]));
   });
 });

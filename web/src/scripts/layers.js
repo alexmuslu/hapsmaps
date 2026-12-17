@@ -29,12 +29,29 @@ export function selectedBuildingSource() {
   return { type: "geojson", data: { type: "FeatureCollection", features: [] } };
 }
 
+export function selectedPatternLayer({ minZoom }) {
+  return {
+    id: "buildings-selected-pattern",
+    type: "fill-extrusion",
+    source: "selected-building",
+    minzoom: minZoom,
+    filter: ["has", "pattern"],
+    paint: {
+      "fill-extrusion-pattern": ["get", "pattern"],
+      "fill-extrusion-height": ["+", HEIGHT, 0.4],
+      "fill-extrusion-base": BASE,
+      "fill-extrusion-opacity": 0.95,
+    },
+  };
+}
+
 export function selectedBuildingLayer({ selectedColor, minZoom }) {
   return {
     id: "buildings-selected",
     type: "fill-extrusion",
     source: "selected-building",
     minzoom: minZoom,
+    filter: ["!", ["has", "pattern"]],
     paint: {
       "fill-extrusion-color": ["coalesce", ["get", "color"], selectedColor],
       "fill-extrusion-height": ["+", HEIGHT, 0.4],

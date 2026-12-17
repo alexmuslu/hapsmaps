@@ -11,6 +11,7 @@ import {
   filteredBuildingSource,
   labelLayerId,
   selectedBuildingLayer,
+  selectedPatternLayer,
   selectedBuildingSource,
 } from "./layers.js";
 
@@ -37,13 +38,14 @@ export function createMap(container, config = mapConfig, handlers = {}) {
       attribution?.removeAttribute("open");
       attribution?.classList.remove("maplibregl-compact-show");
       const beforeId = labelLayerId(map.getStyle().layers);
-      map.addLayer(buildingLayer(config.buildings), beforeId);
-      map.addSource("building-fillers", fillerSource());
-      map.addLayer(fillerLayer(config.buildings), beforeId);
       map.addSource("filtered-buildings", filteredBuildingSource());
       map.addLayer(filteredBuildingLayer(config.buildings), beforeId);
       map.addSource("selected-building", selectedBuildingSource());
       map.addLayer(selectedBuildingLayer(config.buildings), beforeId);
+      map.addLayer(selectedPatternLayer(config.buildings), beforeId);
+      map.addLayer(buildingLayer(config.buildings), beforeId);
+      map.addSource("building-fillers", fillerSource());
+      map.addLayer(fillerLayer(config.buildings), beforeId);
       const fillers = bindFillers(map, config.buildings);
       resolve(bindInteractions(map, config, handlers, fillers));
     });

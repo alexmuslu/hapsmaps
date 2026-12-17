@@ -1,4 +1,5 @@
 import { fillersUnder, partInside } from "./fillers.js";
+import { bandPattern, patternId } from "./patterns.js";
 import { allPolygons, containsPoint, highlightFeature, interiorPoint, selectBuilding } from "./layers.js";
 
 const isHidden = (properties) => properties?.hide_3d === true || properties?.hide_3d === "true";
@@ -33,25 +34,10 @@ export function nearbyPoints([lng, lat]) {
   return [[lng, lat], ...around];
 }
 
-const BAND_GAP = 0.4;
-
 export function paint(feature, colour) {
-  if (!Array.isArray(colour)) {
-    if (colour) feature.properties.color = colour;
-    return [feature];
-  }
-  const base = feature.properties.render_min_height;
-  const span = feature.properties.render_height - base;
-  let start = base;
-  return colour.map(({ color, share }, index) => {
-    const end = index === colour.length - 1 ? base + span : start + span * share;
-    const band = {
-      ...feature,
-      properties: { render_min_height: start, render_height: index === colour.length - 1 ? end : Math.max(start, end - BAND_GAP), color },
-    };
-    start = end;
-    return band;
-  });
+  if (Array.isArray(colour)) feature.properties.pattern = patternId(colour);
+  else if (colour) feature.properties.color = colour;
+  return feature;
 }
 
 const anchorsOf = (parts) => parts.map((part) => ({ id: part.id, point: interiorPoint(part.polygon) }));
@@ -75,7 +61,8 @@ export function bindInteractions(map, { buildings }, { onSelect = () => {}, onCl
     const signature = `${JSON.stringify(colour)}|${shapes.map((shape) => JSON.stringify(shape.polygon)).sort().join("|")}`;
     if (signature === drawn) return;
     drawn = signature;
-    const features = shapes.flatMap((shape) => paint(highlightFeature(shape), colour));
+    if (Array.isArray(colour) && !map.hasImage(patternId(colour))) map.addImage(patternId(colour), bandPattern(colour), { pixelRatio: 2 });
+    const features = shapes.map((shape) => paint(highlightFeature(shape), colour));
     map.getSource("selected-building").setData({ type: "FeatureCollection", features });
   };
 
@@ -132,7 +119,7 @@ export function bindInteractions(map, { buildings }, { onSelect = () => {}, onCl
   };
 
   map.on("click", (event) => {
-    if (firstAt(event.point, "buildings-selected")) {
+    if (firstAt(event.point, "buildings-selected") || firstAt(event.point, "buildings-selected-pattern")) {
       clear();
       return;
     }
@@ -149,7 +136,7 @@ export function bindInteractions(map, { buildings }, { onSelect = () => {}, onCl
     if (anchors.length > 0) refresh();
   });
 
-  for (const layer of ["buildings-3d", "buildings-filler", "buildings-selected"]) {
+  for (const layer of ["buildings-3d", "buildings-filler", "buildings-selected", "buildings-selected-pattern"]) {
     map.on("mouseenter", layer, () => {
       map.getCanvas().style.cursor = "pointer";
     });
