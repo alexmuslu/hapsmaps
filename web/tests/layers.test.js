@@ -122,6 +122,8 @@ describe("selectBuilding", () => {
     properties: { render_height: 5, render_min_height: 0, ...properties },
   });
   const ids = (result) => result.parts.map((part) => part.id).sort((a, b) => a - b);
+  const small = (x, y, size) => square(174.76 + x * 1e-5, -36.85 + y * 1e-5, size * 1e-5);
+  const at = (x, y) => [174.76 + x * 1e-5, -36.85 + y * 1e-5];
 
   it("selects one building out of a tile-wide merged feature", () => {
     const seed = feature(1, [square(0, 0, 1), square(3, 0, 1), square(6, 0, 1)]);
@@ -137,12 +139,37 @@ describe("selectBuilding", () => {
     expect(parts.map((part) => part.polygon)).toEqual([[square(0, 0, 2)], [square(1.5, 0, 2)]]);
   });
 
-  it("treats a hidden outline as a footprint only, so a complex does not swallow its neighbours", () => {
-    const complex = feature(100, [square(0, 0, 10)], { hide_3d: true });
-    const tower = feature(10, [square(1, 1, 3)], { render_height: 180 });
-    const crown = feature(11, [square(1.5, 1.5, 1)], { render_height: 200, render_min_height: 180 });
-    const nextDoor = feature(12, [square(6, 6, 3)], { render_height: 81 });
-    const result = selectBuilding([complex, tower, crown, nextDoor], tower, [2, 2]);
+  it("selects every part inside the hidden outline, whichever part is clicked", () => {
+    const outline = feature(100, [small(0, 0, 10)], { hide_3d: true });
+    const podium = feature(10, [small(0, 0, 10)], { render_height: 10 });
+    const tower = feature(11, [small(1, 1, 3)], { render_height: 180 });
+    const crown = feature(12, [small(1.5, 1.5, 1)], { render_height: 185 });
+    const nextDoor = feature(13, [small(10, 0, 5)], { render_height: 117 });
+    const features = [outline, podium, tower, crown, nextDoor];
+    const fromPodium = selectBuilding(features, podium, at(8, 8));
+    const fromCrown = selectBuilding(features, crown, at(2, 2));
+    expect(ids(fromPodium)).toEqual([10, 11, 12]);
+    expect(ids(fromCrown)).toEqual([10, 11, 12]);
+    expect(fromPodium.footprints).toEqual([[small(0, 0, 10)]]);
+  });
+
+  it("keeps a different building's outline that shares the same id out", () => {
+    const outlines = feature(100, [small(0, 0, 4), small(20, 0, 4)], { hide_3d: true });
+    const tower = feature(10, [small(1, 1, 2)], { render_height: 56 });
+    const farAway = feature(11, [small(21, 1, 2)], { render_height: 60 });
+    const result = selectBuilding([outlines, tower, farAway], tower, at(2, 2));
+    expect(ids(result)).toEqual([10]);
+    expect(result.footprints).toEqual([[small(0, 0, 4)]]);
+  });
+
+  it("ignores a block-sized outline so a whole complex is not selected at once", () => {
+    const metre = 1 / 110540;
+    const big = (x, y, size) => square(174.76 + x * metre * 1.25, -36.85 + y * metre, size * metre);
+    const complex = feature(100, [big(0, 0, 100)], { hide_3d: true });
+    const tower = feature(10, [big(10, 10, 20)], { render_height: 180 });
+    const crown = feature(11, [big(15, 15, 5)], { render_height: 200, render_min_height: 180 });
+    const nextDoor = feature(12, [big(60, 60, 20)], { render_height: 81 });
+    const result = selectBuilding([complex, tower, crown, nextDoor], tower, [174.76 + 12 * metre * 1.25, -36.85 + 12 * metre]);
     expect(ids(result)).toEqual([10, 11]);
   });
 

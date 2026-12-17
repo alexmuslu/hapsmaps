@@ -164,6 +164,17 @@ function samePiece(a, b) {
   return a.id === b.id && polygonsOverlap(a.polygon, b.polygon, polygonContains);
 }
 
+const MAX_OUTLINE_SQUARE_METRES = 6000;
+
+function ringArea(ring) {
+  const kx = metresPerDegreeLon(ring[0][1]);
+  let twice = 0;
+  for (let i = 1; i < ring.length; i++) {
+    twice += ring[i - 1][0] * kx * ring[i][1] * METRES_PER_DEGREE_LAT - ring[i][0] * kx * ring[i - 1][1] * METRES_PER_DEGREE_LAT;
+  }
+  return Math.abs(twice / 2);
+}
+
 function grow(start, candidates, joins) {
   const group = [...start];
   const seen = new Set(group.map((piece) => key(piece.polygon)));
@@ -199,8 +210,22 @@ export function selectBuilding(features, seed, point, view = {}) {
   const first = rayPolygon(seed.geometry, seed.properties, point, view) ?? pickPolygon(seed.geometry, point);
   if (!first) return { parts: [], footprints: [], anchor: undefined };
   const anchor = { id: seed.id, point: interiorPoint(first) };
-  const visible = pieces(features).filter((piece) => !piece.hidden);
+  const all = pieces(features);
+  const visible = all.filter((piece) => !piece.hidden);
   const start = visible.find((piece) => key(piece.polygon) === key(first)) ?? { id: seed.id, polygon: first, properties: seed.properties };
+
+  const outline = all.find((piece) => piece.hidden && polygonContains(piece.polygon, centroid(first[0])));
+  const outlines = outline ? grow([outline], all.filter((piece) => piece.hidden), samePiece) : [];
+  const outlineArea = outlines.reduce((sum, piece) => sum + ringArea(piece.polygon[0]), 0);
+  if (outlines.length > 0 && outlineArea <= MAX_OUTLINE_SQUARE_METRES) {
+    const inside = (piece) => outlines.some((o) => polygonContains(o.polygon, centroid(piece.polygon[0])));
+    const parts = visible.filter(inside);
+    return {
+      parts: parts.some((part) => key(part.polygon) === key(first)) ? parts : [start, ...parts],
+      footprints: outlines.map((o) => o.polygon),
+      anchor,
+    };
+  }
 
   const selected = grow(
     [start],
