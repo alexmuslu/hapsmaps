@@ -153,6 +153,14 @@ describe("selectBuilding", () => {
     expect(fromPodium.footprints).toEqual([[small(0, 0, 10)]]);
   });
 
+  it("adds the other tile pieces of a building even where they stick out of the outline", () => {
+    const outline = feature(100, [small(0, 0, 6)], { hide_3d: true });
+    const westTile = feature(10, [small(1, 1, 4)], { render_height: 33 });
+    const eastTile = feature(10, [small(4.5, 1, 4)], { render_height: 33 });
+    const { parts } = selectBuilding([outline, westTile, eastTile], westTile, at(2, 2));
+    expect(parts).toHaveLength(2);
+  });
+
   it("keeps a different building's outline that shares the same id out", () => {
     const outlines = feature(100, [small(0, 0, 4), small(20, 0, 4)], { hide_3d: true });
     const tower = feature(10, [small(1, 1, 2)], { render_height: 56 });

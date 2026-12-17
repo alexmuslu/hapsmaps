@@ -219,9 +219,10 @@ export function selectBuilding(features, seed, point, view = {}) {
   const outlineArea = outlines.reduce((sum, piece) => sum + ringArea(piece.polygon[0]), 0);
   if (outlines.length > 0 && outlineArea <= MAX_OUTLINE_SQUARE_METRES) {
     const inside = (piece) => outlines.some((o) => polygonContains(o.polygon, centroid(piece.polygon[0])));
-    const parts = visible.filter(inside);
+    const inOutline = visible.filter(inside);
+    const seeds = inOutline.some((part) => key(part.polygon) === key(first)) ? inOutline : [start, ...inOutline];
     return {
-      parts: parts.some((part) => key(part.polygon) === key(first)) ? parts : [start, ...parts],
+      parts: grow(seeds, visible, samePiece),
       footprints: outlines.map((o) => o.polygon),
       anchor,
     };
