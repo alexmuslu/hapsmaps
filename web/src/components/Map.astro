@@ -1,0 +1,408 @@
+---
+const { slug = "", point = [] } = Astro.props;
+---
+
+<div id="map" role="application" aria-label="Map of Auckland businesses" data-slug={slug} data-point={point.join(",")}></div>
+
+<div class="filters" data-filters>
+  <div class="chips" data-chips role="toolbar" aria-label="Filter by category"></div>
+  <div class="search">
+    <input type="search" placeholder="Search categories" aria-label="Search categories" data-search />
+    <ul class="search-results" data-results hidden></ul>
+  </div>
+</div>
+
+<aside id="place-dialog" class="dialog" role="dialog" aria-labelledby="place-dialog-title" hidden>
+  <header class="dialog-header">
+    <h2 id="place-dialog-title" data-title></h2>
+    <button type="button" class="dialog-close" aria-label="Close" data-close>&times;</button>
+  </header>
+  <p class="dialog-empty" data-empty hidden>No businesses found in this building yet.</p>
+  <ul class="dialog-list" data-list></ul>
+</aside>
+
+<script>
+  import { mapConfig } from "../config/map.js";
+  import { groupOf } from "../config/groups.js";
+  import { createDialog } from "../scripts/dialog.js";
+  import { createFilterBar } from "../scripts/filterbar.js";
+  import { categoryIndex, colourBands, dominantGroup, isActive } from "../scripts/filters.js";
+  import { filteredBuildings } from "../scripts/highlights.js";
+  import { createMap } from "../scripts/map.js";
+  import { HOME_TITLE, pageMeta, slugFromPath } from "../scripts/pages.js";
+  import { placesInBuilding, selectionCenter } from "../scripts/places.js";
+
+  const mapElement = document.getElementById("map");
+  const initialSlug = mapElement.dataset.slug || null;
+  const initialPoint = mapElement.dataset.point ? mapElement.dataset.point.split(",").map(Number) : null;
+
+  const placesRequest = fetch(mapConfig.places.url)
+    .then((response) => (response.ok ? response.json() : { features: [] }))
+    .then((data) => data.features ?? [])
+    .catch(() => []);
+  const featureBySlug = async (slug) => (await placesRequest).find((feature) => feature.properties.slug === slug);
+
+  let selection;
+  let pendingSlug = null;
+  let categories = [];
+  placesRequest.then((features) => {
+    categories = categoryIndex(features);
+  });
+
+  const filterBar = createFilterBar(document.querySelector("[data-filters]"), {
+    categories: () => categories,
+    onChange: () => paintFiltered(),
+  });
+
+  const buildingColour = (places, target) => {
+    const picked = target && places.find((place) => place.slug === target || place.aliases?.includes(target));
+    if (picked) return groupOf(picked).color;
+    const active = isActive(filterBar.filter);
+    const bands = colourBands(places, active ? filterBar.filter : null);
+    if (bands) return bands;
+    return (dominantGroup(places, active ? filterBar.filter : null) ?? dominantGroup(places) ?? groupOf(null)).color;
+  };
+
+  const setUrl = (slug, title) => {
+    const path = slug ? `/${slug}` : "/";
+    if (location.pathname !== path) history.pushState({ slug }, "", path);
+    document.title = title;
+  };
+
+  const dialog = createDialog(document.getElementById("place-dialog"), {
+    onClose: () => selection?.clear(),
+    onPick: (place) => {
+      dialog.highlight(place.slug);
+      selection?.setColour(groupOf(place).color);
+      setUrl(place.slug, pageMeta(place).title);
+    },
+  });
+
+  const config = initialPoint ? { ...mapConfig, center: initialPoint, zoom: mapConfig.focusZoom } : mapConfig;
+  const { map, ready } = createMap(mapElement, config, {
+    onSelect: async (polygons, otherPolygons) => {
+      const target = pendingSlug;
+      pendingSlug = null;
+      const places = placesInBuilding(await placesRequest, polygons, mapConfig.places.toleranceMetres, otherPolygons);
+      if (target && !places.some((place) => place.slug === target || place.aliases?.includes(target))) {
+        const feature = await featureBySlug(target);
+        if (feature) places.unshift(feature.properties);
+      }
+      if (!target) setUrl(null, HOME_TITLE);
+      selection?.setColour(buildingColour(places, target));
+      dialog.show(places, target);
+      map.easeTo({
+        center: selectionCenter(polygons),
+        zoom: Math.max(map.getZoom(), mapConfig.focusZoom),
+        offset: dialog.offset(),
+        duration: 700,
+      });
+    },
+    onClear: () => {
+      dialog.hide();
+      setUrl(null, HOME_TITLE);
+    },
+  });
+
+  let filteredSignature = "";
+  const paintFiltered = async () => {
+    const places = await placesRequest;
+    const features = isActive(filterBar.filter)
+      ? filteredBuildings(map.querySourceFeatures(mapConfig.buildings.source, { sourceLayer: mapConfig.buildings.sourceLayer }), places, filterBar.filter)
+      : [];
+    const signature = features.map((feature) => `${feature.properties.color}${JSON.stringify(feature.geometry.coordinates[0][0])}`).sort().join("|");
+    if (signature === filteredSignature) return;
+    filteredSignature = signature;
+    map.getSource("filtered-buildings")?.setData({ type: "FeatureCollection", features });
+  };
+  map.on("idle", () => {
+    if (isActive(filterBar.filter)) paintFiltered();
+  });
+
+  const afterRender = () =>
+    new Promise((resolve) => {
+      map.once("idle", resolve);
+      map.triggerRepaint();
+    });
+
+  const openSlug = async (slug) => {
+    const feature = await featureBySlug(slug);
+    if (!feature || !selection) return;
+    const point = feature.geometry.coordinates;
+    map.jumpTo({ center: point, zoom: Math.max(map.getZoom(), mapConfig.focusZoom) });
+    await afterRender();
+    pendingSlug = slug;
+    if (!selection.selectAt(point)) {
+      pendingSlug = null;
+      dialog.show([feature.properties], slug);
+      map.easeTo({ center: point, offset: dialog.offset(), duration: 400 });
+    }
+    document.title = pageMeta(feature.properties).title;
+  };
+
+  window.addEventListener("popstate", () => {
+    const slug = slugFromPath(location.pathname);
+    if (slug) openSlug(slug);
+    else selection?.clear();
+  });
+
+  ready.then((interactions) => {
+    selection = interactions;
+    if (initialSlug) openSlug(initialSlug);
+  });
+</script>
+
+<style>
+  #map {
+    position: fixed;
+    inset: 0;
+  }
+
+  .filters {
+    position: fixed;
+    top: 12px;
+    left: 12px;
+    right: 56px;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    pointer-events: none;
+  }
+
+  .chips {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    pointer-events: auto;
+  }
+
+  .chips::-webkit-scrollbar {
+    display: none;
+  }
+
+  .filters :global(.chip) {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border: 1px solid #2c2c33;
+    border-radius: 999px;
+    background: rgba(20, 20, 24, 0.94);
+    color: #e8e8ec;
+    font: inherit;
+    font-size: 0.8rem;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .filters :global(.chip[aria-pressed="true"]) {
+    border-color: var(--chip-color);
+    background: color-mix(in srgb, var(--chip-color) 22%, rgba(20, 20, 24, 0.94));
+  }
+
+  .filters :global(.chip-dot) {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--chip-color);
+  }
+
+  .filters :global(.chip-remove) {
+    color: #a8a8b3;
+  }
+
+  .search {
+    position: relative;
+    width: min(280px, 100%);
+    pointer-events: auto;
+  }
+
+  .search input {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 7px 12px;
+    border: 1px solid #2c2c33;
+    border-radius: 999px;
+    background: rgba(20, 20, 24, 0.94);
+    color: #e8e8ec;
+    font: inherit;
+    font-size: 0.85rem;
+  }
+
+  .search-results {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    margin: 6px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .search-results[hidden] {
+    display: none;
+  }
+
+  .dialog {
+    position: fixed;
+    top: 104px;
+    right: 56px;
+    bottom: 16px;
+    width: min(380px, calc(100vw - 32px));
+    display: flex;
+    flex-direction: column;
+    background: rgba(20, 20, 24, 0.94);
+    color: #e8e8ec;
+    border: 1px solid #2c2c33;
+    border-radius: 14px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    backdrop-filter: blur(6px);
+  }
+
+  .dialog[hidden] {
+    display: none;
+  }
+
+  .dialog-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 16px;
+    border-bottom: 1px solid #2c2c33;
+  }
+
+  .dialog-header h2 {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 600;
+  }
+
+  .dialog-close {
+    border: 0;
+    background: transparent;
+    color: #a8a8b3;
+    font-size: 1.5rem;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .dialog-close:hover {
+    color: #ffffff;
+  }
+
+  .dialog-empty {
+    margin: 0;
+    padding: 16px;
+    color: #a8a8b3;
+  }
+
+  .dialog-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    overflow-y: auto;
+  }
+
+  .dialog-list :global(.place) {
+    padding: 12px 16px;
+    border-bottom: 1px solid #24242a;
+    border-left: 3px solid transparent;
+  }
+
+  .dialog-list :global(.place[tabindex]) {
+    cursor: pointer;
+  }
+
+  .dialog-list :global(.place[tabindex]:hover) {
+    background: rgba(255, 255, 255, 0.04);
+  }
+
+  .dialog-list :global(.place.is-active) {
+    background: rgba(30, 144, 255, 0.12);
+    border-left-color: #1e90ff;
+  }
+
+  .dialog-list :global(.place-name) {
+    margin: 0 0 2px;
+    font-size: 0.95rem;
+    font-weight: 600;
+  }
+
+  .dialog-list :global(.place-category) {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    color: #a8a8b3;
+    font-size: 0.8rem;
+  }
+
+  .dialog-list :global(.place-dot) {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+  }
+
+  .dialog-list :global(.place-address) {
+    margin: 4px 0 0;
+    color: #a8a8b3;
+    font-size: 0.85rem;
+  }
+
+  .dialog-list :global(.place-links) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    margin: 6px 0 0;
+    font-size: 0.85rem;
+  }
+
+  .dialog-list :global(.place-links a) {
+    color: #8ab4ff;
+    text-decoration: none;
+  }
+
+  .dialog-list :global(.place-links a:hover) {
+    text-decoration: underline;
+  }
+
+  :global(.maplibregl-ctrl-attrib.maplibregl-compact) {
+    min-height: 20px;
+    background: transparent !important;
+    opacity: 0.6;
+    transition: opacity 0.2s;
+  }
+
+  :global(.maplibregl-ctrl-attrib.maplibregl-compact:hover),
+  :global(.maplibregl-ctrl-attrib.maplibregl-compact[open]) {
+    opacity: 1;
+    background: rgba(20, 20, 24, 0.9) !important;
+    color: #a8a8b3;
+  }
+
+  :global(.maplibregl-ctrl-attrib.maplibregl-compact a) {
+    color: #a8a8b3;
+  }
+
+  :global(.maplibregl-ctrl-attrib-button) {
+    filter: invert(1);
+    transform: scale(0.8);
+  }
+
+  @media (max-width: 640px) {
+    .dialog {
+      top: auto;
+      right: 0;
+      bottom: 0;
+      left: 0;
+      width: auto;
+      max-height: 55vh;
+      border-radius: 14px 14px 0 0;
+    }
+  }
+</style>

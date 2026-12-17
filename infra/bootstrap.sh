@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+REPO="alexmuslu/hapsmaps"
+OIDC_SUBJECT="repo:alexmuslu@114982817/hapsmaps@1499540296"
+LOCATION="newzealandnorth"
+RG="rg-hapsmaps-tfstate"
+ACCOUNT="sthapsmapstfstate"
+CONTAINER="tfstate"
+APP="github-hapsmaps"
+IMAGE="mcr.microsoft.com/azure-cli:2.92.0"
+PHASE="${1:-}"
+STEP=0
+
+if ! command -v az >/dev/null 2>&1; then
+  az() { docker run --rm -v hapsmaps-azure:/root/.azure "$IMAGE" az "$@"; }
+fi
+fail() { printf '\033[31m✗ bootstrap failed: %s\033[0m\n' "$1" >&2; exit 1; }
+step() {
+  STEP=$((STEP + 1))
+  pct=$((STEP * 100 / TOTAL))
+  filled=$((pct / 5))
+  bar=$(printf '%*s' "$filled" '' | tr ' ' '#')$(printf '%*s' "$((20 - filled))" '' | tr ' ' '.')
+  printf '[%s] %3d%% %s\n' "$bar" "$pct" "$1"
+}
+
+azure_phase() {
+  TOTAL=9
+  step "azure account"
+  SUBSCRIPTION=$(az account show --query id -o tsv) || fail "not logged in"
+  TENANT=$(az account show --query tenantId -o tsv) || fail "tenant"
+  az account show --query "{subscription:name, id:id}" -o table
+
+  step "location $LOCATION"
+  az account list-locations --query "[?name=='$LOCATION'].name" -o tsv | grep -qx "$LOCATION" || fail "location $LOCATION not available"
+
+  step "storage provider"
+  az provider register -n Microsoft.Storage --wait || fail "provider"
+
+  step "resource group $RG"
+  az group create -n "$RG" -l "$LOCATION" --tags project=hapsmaps -o none || fail "resource group"
+
+  step "storage account $ACCOUNT"
+  az storage account create -n "$ACCOUNT" -g "$RG" -l "$LOCATION" --sku Standard_LRS --kind StorageV2 \
+    --min-tls-version TLS1_2 --https-only true --allow-blob-public-access false --allow-shared-key-access false \
+    --tags project=hapsmaps -o none || fail "storage account"
+  az storage account blob-service-properties update -n "$ACCOUNT" -g "$RG" --enable-versioning true \
+    --enable-delete-retention true --delete-retention-days 30 -o none || fail "blob versioning"
+
+  step "container $CONTAINER"
+  exists=$(az storage container-rm exists --storage-account "$ACCOUNT" -g "$RG" -n "$CONTAINER" --query exists -o tsv) || fail "container check"
+  if [ "$exists" != "true" ]; then
+    az storage container-rm create --storage-account "$ACCOUNT" -g "$RG" -n "$CONTAINER" --public-access off -o none || fail "container"
+  fi
+
+  step "app registration $APP"
+  APP_ID=$(az ad app list --display-name "$APP" --query "[0].appId" -o tsv) || fail "app lookup"
+  if [ -z "$APP_ID" ]; then
+    APP_ID=$(az ad app create --display-name "$APP" --query appId -o tsv) || fail "app"
+  fi
+  az ad sp show --id "$APP_ID" -o none 2>/dev/null || az ad sp create --id "$APP_ID" -o none || fail "service principal"
+  SP_ID=$(az ad sp show --id "$APP_ID" --query id -o tsv) || fail "service principal id"
+
+  step "federated credentials dev, prod"
+  for env in dev prod; do
+    name="github-$env"
+    subject="$OIDC_SUBJECT:environment:$env"
+    params="{\"name\":\"$name\",\"issuer\":\"https://token.actions.githubusercontent.com\",\"subject\":\"$subject\",\"audiences\":[\"api://AzureADTokenExchange\"]}"
+    current=$(az ad app federated-credential list --id "$APP_ID" --query "[?name=='$name'].subject" -o tsv) || fail "credential lookup"
+    if [ -z "$current" ]; then
+      az ad app federated-credential create --id "$APP_ID" -o none --parameters "$params" || fail "federated credential $env"
+    elif [ "$current" != "$subject" ]; then
+      az ad app federated-credential update --id "$APP_ID" --federated-credential-id "$name" --parameters "$params" || fail "federated credential update $env"
+    fi
+  done
+
+  step "state access role"
+  SCOPE=$(az storage account show -n "$ACCOUNT" -g "$RG" --query id -o tsv) || fail "scope"
+  has=$(az role assignment list --assignee "$SP_ID" --scope "$SCOPE" --role "Storage Blob Data Contributor" --query "length(@)" -o tsv) || fail "role lookup"
+  if [ "$has" = "0" ]; then
+    az role assignment create --assignee-object-id "$SP_ID" --assignee-principal-type ServicePrincipal \
+      --role "Storage Blob Data Contributor" --scope "$SCOPE" -o none || fail "role"
+  fi
+
+  printf '\033[32m✓ azure done: %s/%s/%s in %s\033[0m\n' "$RG" "$ACCOUNT" "$CONTAINER" "$LOCATION"
+  printf 'next, in WSL:\nbash infra/bootstrap.sh github %s %s %s\n' "$APP_ID" "$TENANT" "$SUBSCRIPTION"
+}
+
+github_phase() {
+  TOTAL=3
+  [ $# -eq 3 ] || fail "usage: bootstrap.sh github <client-id> <tenant-id> <subscription-id>"
+  step "environments dev, prod"
+  for env in dev prod; do
+    gh api -X PUT "repos/$REPO/environments/$env" -F "deployment_branch_policy[protected_branches]=false" \
+      -F "deployment_branch_policy[custom_branch_policies]=true" --silent || fail "environment $env"
+  done
+
+  step "branch policies"
+  gh api "repos/$REPO/environments/dev/deployment-branch-policies" --jq '.branch_policies[] | select(.type == "tag") | .name' | grep -qxF 'v*.*.*.0' \
+    || gh api -X POST "repos/$REPO/environments/dev/deployment-branch-policies" -f name='v*.*.*.0' -f type=tag --silent || fail "dev tag policy"
+  for id in $(gh api "repos/$REPO/environments/dev/deployment-branch-policies" --jq '.branch_policies[] | select(.type == "branch") | .id'); do
+    gh api -X DELETE "repos/$REPO/environments/dev/deployment-branch-policies/$id" --silent || fail "dev branch policy cleanup"
+  done
+  gh api "repos/$REPO/environments/prod/deployment-branch-policies" --jq '.branch_policies[].name' | grep -qxF 'main' \
+    || gh api -X POST "repos/$REPO/environments/prod/deployment-branch-policies" -f name=main -f type=branch --silent || fail "prod branch policy"
+
+  step "secrets"
+  gh secret set AZURE_CLIENT_ID -R "$REPO" -b "$1" || fail "secret client id"
+  gh secret set AZURE_TENANT_ID -R "$REPO" -b "$2" || fail "secret tenant id"
+  gh secret set AZURE_SUBSCRIPTION_ID -R "$REPO" -b "$3" || fail "secret subscription id"
+
+  printf '\033[32m✓ github done\033[0m\n'
+}
+
+case "$PHASE" in
+  azure) azure_phase ;;
+  github) shift; github_phase "$@" ;;
+  *) fail "usage: bootstrap.sh azure | bootstrap.sh github <client-id> <tenant-id> <subscription-id>" ;;
+esac
