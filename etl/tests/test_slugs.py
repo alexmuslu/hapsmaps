@@ -1,4 +1,4 @@
-from hapsmaps.slugs import assign_slugs, base_slug, slugify, street_of
+from hapsmaps.slugs import assign_slugs, base_slug, locations, slugify, street_name, street_of
 
 
 def test_slugify_lowercases_and_strips_accents():
@@ -75,6 +75,23 @@ def test_reserved_words_and_bare_categories_get_a_qualifier():
         categories=["church"],
     )
     assert slugs == {"a": "admin-lorne-street", "b": "church-lorne-street", "c": "church-2"}
+
+
+def test_street_name_is_readable():
+    assert street_name("Unit G2 166-174 Queen Street, Auckland") == "Queen Street"
+    assert street_name("Victoria Str.") == "Victoria Street"
+    assert street_name("9 vulcan ln") == "Vulcan Lane"
+    assert street_name("Britomart") is None
+
+
+def test_locations_only_for_names_that_repeat():
+    streets = locations([
+        place("a", "Subway", address="316 Queen St"),
+        place("b", "Subway", address="25 Victoria St"),
+        place("c", "Subway", address="Britomart"),
+        place("d", "Frida Bar", "bar", "1 Queen St"),
+    ])
+    assert streets == {"a": "Queen Street", "b": "Victoria Street"}
 
 
 def test_every_slug_is_unique():

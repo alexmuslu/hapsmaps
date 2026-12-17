@@ -11,7 +11,7 @@ export function getStaticPaths() {
     .flatMap((name) => businessPaths(JSON.parse(readFileSync(join(directory, name), "utf8")).features ?? []));
 }
 
-const { slug, point, title, description } = Astro.props;
+const { slug, point, title, shareTitle, description } = Astro.props;
 ---
 
-<MapPage title={title} description={description} path={`/${slug}`} slug={slug} point={point} />
+<MapPage title={title} shareTitle={shareTitle} description={description} path={`/${slug}`} slug={slug} point={point} />

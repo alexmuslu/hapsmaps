@@ -1,7 +1,7 @@
 ---
 import { SITE_NAME, SLOGAN } from "../scripts/pages.js";
 
-const { title, description, path = "/" } = Astro.props;
+const { title, shareTitle = title, description, path = "/" } = Astro.props;
 const url = new URL(path, Astro.site).href;
 const image = new URL("/og.png", Astro.site).href;
 ---
@@ -18,7 +18,7 @@ const image = new URL("/og.png", Astro.site).href;
 <link rel="canonical" href={url} />
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content={SITE_NAME} />
-<meta property="og:title" content={title} />
+<meta property="og:title" content={shareTitle} />
 <meta property="og:description" content={description} />
 <meta property="og:url" content={url} />
 <meta property="og:image" content={image} />

@@ -42,7 +42,7 @@ def base_slug(name, category):
     return "-".join(part for part in ["-".join(name_words), category_slug] if part)
 
 
-def street_of(address):
+def street_name(address):
     if not address:
         return None
     first_part = address.split(",")[0]
@@ -57,8 +57,29 @@ def street_of(address):
                 break
             name.insert(0, previous)
         if name:
-            return slugify(" ".join([*name, street_type]))
+            words = [word if word[0].isupper() else word.capitalize() for word in name]
+            return " ".join([*words, street_type.capitalize()])
     return None
+
+
+def street_of(address):
+    name = street_name(address)
+    return slugify(name) if name else None
+
+
+def locations(places):
+    groups = {}
+    for place in places:
+        groups.setdefault(base_slug(place.get("name"), place.get("category")), []).append(place)
+    result = {}
+    for members in groups.values():
+        if len(members) < 2:
+            continue
+        for place in members:
+            street = street_name(place.get("address"))
+            if street:
+                result[place["id"]] = street
+    return result
 
 
 def qualifiers(place, owner):

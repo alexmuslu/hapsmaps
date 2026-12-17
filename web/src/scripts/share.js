@@ -1,7 +1,9 @@
+import { pageMeta } from "./pages.js";
+
 export function shareData(place, origin) {
   const url = new URL(`/${place.slug}`, origin).href;
-  const text = place.address ? `${place.name}, ${place.address}` : place.name;
-  return { title: place.name, text, url };
+  const { shareTitle } = pageMeta(place);
+  return { title: shareTitle, text: shareTitle, url };
 }
 
 export async function sharePlace(data, nav = globalThis.navigator) {
