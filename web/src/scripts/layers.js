@@ -234,23 +234,42 @@ export function selectBuilding(features, seed, point, camera) {
   return { parts: selected, footprints: selected.map((part) => part.polygon), anchor };
 }
 
-function pushOut(ring, metres) {
-  const lon0 = ring.reduce((sum, [lon]) => sum + lon, 0) / ring.length;
-  const lat0 = ring.reduce((sum, [, lat]) => sum + lat, 0) / ring.length;
+const MAX_MITER = 3;
+
+function pushOut(ring, metres, grow) {
+  const closed = ring.length > 1 && ring[0][0] === ring[ring.length - 1][0] && ring[0][1] === ring[ring.length - 1][1];
+  const points = closed ? ring.slice(0, -1) : ring;
+  const count = points.length;
+  if (count < 3) return ring;
+  const [lon0, lat0] = points[0];
   const kx = metresPerDegreeLon(lat0);
-  return ring.map(([lon, lat]) => {
-    const dx = (lon - lon0) * kx;
-    const dy = (lat - lat0) * METRES_PER_DEGREE_LAT;
+  const local = points.map(([lon, lat]) => [(lon - lon0) * kx, (lat - lat0) * METRES_PER_DEGREE_LAT]);
+  let twiceArea = 0;
+  for (let i = 0; i < count; i++) {
+    const [x1, y1] = local[i];
+    const [x2, y2] = local[(i + 1) % count];
+    twiceArea += x1 * y2 - x2 * y1;
+  }
+  const side = (twiceArea > 0 ? 1 : -1) * (grow ? 1 : -1);
+  const normal = (from, to) => {
+    const dx = to[0] - from[0];
+    const dy = to[1] - from[1];
     const length = Math.hypot(dx, dy) || 1;
-    const scale = 1 + metres / length;
-    return [lon0 + (dx * scale) / kx, lat0 + (dy * scale) / METRES_PER_DEGREE_LAT];
+    return [(side * dy) / length, (-side * dx) / length];
+  };
+  const moved = local.map((point, i) => {
+    const [ax, ay] = normal(local[(i - 1 + count) % count], point);
+    const [bx, by] = normal(point, local[(i + 1) % count]);
+    const factor = Math.min(MAX_MITER, 1 / Math.max(1 + ax * bx + ay * by, 1 / MAX_MITER));
+    return [lon0 + ((point[0] + (ax + bx) * metres * factor) / kx), lat0 + (point[1] + (ay + by) * metres * factor) / METRES_PER_DEGREE_LAT];
   });
+  return closed ? [...moved, moved[0]] : moved;
 }
 
 export function highlightFeature({ polygon, properties }, metres = 0.3) {
   return {
     type: "Feature",
-    geometry: { type: "Polygon", coordinates: polygon.map((ring) => pushOut(ring, metres)) },
+    geometry: { type: "Polygon", coordinates: polygon.map((ring, index) => pushOut(ring, metres, index === 0)) },
     properties: {
       render_height: properties?.render_height ?? 0,
       render_min_height: properties?.render_min_height ?? 0,

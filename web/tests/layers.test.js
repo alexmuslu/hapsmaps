@@ -278,6 +278,27 @@ describe("highlightFeature", () => {
     expect(outer[2][0]).toBeGreaterThan(174.7652);
   });
 
+  it("pushes every wall of a concave building outwards, including the inner corner", () => {
+    const metre = 1 / 110540;
+    const lShape = [[0, 0], [20, 0], [20, 5], [5, 5], [5, 20], [0, 20], [0, 0]].map(([x, y]) => [
+      174.765 + (x * metre) / 0.8,
+      -36.848 + y * metre,
+    ]);
+    const grown = highlightFeature({ polygon: [lShape], properties: {} }).geometry;
+    for (const vertex of lShape.slice(0, -1)) expect(containsPoint(grown, vertex)).toBe(true);
+    const reversed = highlightFeature({ polygon: [[...lShape].reverse()], properties: {} }).geometry;
+    for (const vertex of lShape.slice(0, -1)) expect(containsPoint(reversed, vertex)).toBe(true);
+  });
+
+  it("makes courtyards smaller so their walls also move away from the grey ones", () => {
+    const metre = 1 / 110540;
+    const box = (x0, y0, size) => square(174.765 + (x0 * metre) / 0.8, -36.848 + y0 * metre, size * metre);
+    const grown = highlightFeature({ polygon: [box(0, 0, 30), box(10, 10, 10)], properties: {} }).geometry;
+    const [, courtyard] = grown.coordinates;
+    const middleOfOldWall = [174.765 + (10 * metre) / 0.8, -36.848 + 15 * metre];
+    expect(containsPoint({ type: "Polygon", coordinates: [courtyard] }, middleOfOldWall)).toBe(false);
+  });
+
   it("returns plain GeoJSON the map worker can copy", () => {
     expect(highlight.geometry.type).toBe("Polygon");
     expect(highlight.properties).toEqual({ render_height: 42, render_min_height: 0 });
