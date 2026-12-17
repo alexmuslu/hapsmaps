@@ -4,7 +4,7 @@ Interactive 3D map of Auckland CBD businesses. Click a building to see the
 businesses inside it, filter the city by category, and share a link to any
 business.
 
-- Production: [haps.co.nz](https://haps.co.nz) (from V1.0)
+- Production: [haps.co.nz](https://haps.co.nz)
 - Development: [dev.haps.co.nz](https://dev.haps.co.nz)
 
 Haps is a non-commercial portfolio project. The long-term goal is a business
