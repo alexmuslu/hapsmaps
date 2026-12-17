@@ -19,6 +19,20 @@ const cameraOf = (map) => {
     distance * Math.cos(pitch),
   ];
 };
+
+const NEARBY_METRES = [4, 8];
+
+export function nearbyPoints([lng, lat]) {
+  const metresPerLng = 111320 * Math.cos((lat * Math.PI) / 180);
+  const around = NEARBY_METRES.flatMap((metres) =>
+    [0, 45, 90, 135, 180, 225, 270, 315].map((degrees) => {
+      const angle = (degrees * Math.PI) / 180;
+      return [lng + (Math.sin(angle) * metres) / metresPerLng, lat + (Math.cos(angle) * metres) / 110540];
+    }),
+  );
+  return [[lng, lat], ...around];
+}
+
 const anchorsOf = (parts) => parts.map((part) => ({ id: part.id, point: interiorPoint(part.polygon) }));
 
 export function bindInteractions(map, { buildings }, { onSelect = () => {}, onClear = () => {} } = {}, fillers = { current: () => [] }) {
@@ -58,6 +72,34 @@ export function bindInteractions(map, { buildings }, { onSelect = () => {}, onCl
     }
   };
 
+  const choose = (features, target) => {
+    const { parts, footprints: selected } = target
+      ? selectBuilding(features, target.seed, target.point, target.camera)
+      : { parts: [], footprints: [] };
+    if (parts.length === 0) return false;
+    draw(parts);
+    const key = (polygon) => JSON.stringify(polygon[0]);
+    const selectedKeys = new Set([...selected, ...parts.map((part) => part.polygon)].map(key));
+    onSelect(selected, allPolygons(features).filter((polygon) => !selectedKeys.has(key(polygon))));
+    return true;
+  };
+
+  const targetAt = (features, point) => {
+    const seed = features.find((feature) => !isHidden(feature.properties) && containsPoint(feature.geometry, point));
+    if (seed) return { seed, point };
+    const filler = fillers.current().find((candidate) => containsPoint(candidate.geometry, point));
+    return filler ? partInside(features, filler) : undefined;
+  };
+
+  const selectAt = (point) => {
+    const features = footprints();
+    for (const candidate of nearbyPoints(point)) {
+      const target = targetAt(features, candidate);
+      if (target) return choose(features, target);
+    }
+    return false;
+  };
+
   map.on("click", (event) => {
     if (firstAt(event.point, "buildings-selected")) {
       clear();
@@ -69,17 +111,7 @@ export function bindInteractions(map, { buildings }, { onSelect = () => {}, onCl
       hit?.layer.id === "buildings-filler"
         ? partInside(features, hit)
         : hit && { seed: hit, point: [event.lngLat.lng, event.lngLat.lat], camera: cameraOf(map) };
-    const { parts, footprints: selected } = target
-      ? selectBuilding(features, target.seed, target.point, target.camera)
-      : { parts: [], footprints: [] };
-    if (parts.length === 0) {
-      clear();
-      return;
-    }
-    draw(parts);
-    const key = (polygon) => JSON.stringify(polygon[0]);
-    const selectedKeys = new Set([...selected, ...parts.map((part) => part.polygon)].map(key));
-    onSelect(selected, allPolygons(features).filter((polygon) => !selectedKeys.has(key(polygon))));
+    if (!choose(features, target)) clear();
   });
 
   map.on("idle", () => {
@@ -95,5 +127,5 @@ export function bindInteractions(map, { buildings }, { onSelect = () => {}, onCl
     });
   }
 
-  return { clear };
+  return { clear, selectAt };
 }

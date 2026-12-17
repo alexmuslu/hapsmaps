@@ -1,4 +1,8 @@
-<div id="map" role="application" aria-label="Map of Auckland businesses"></div>
+---
+const { slug = "", point = [] } = Astro.props;
+---
+
+<div id="map" role="application" aria-label="Map of Auckland businesses" data-slug={slug} data-point={point.join(",")}></div>
 
 <aside id="place-dialog" class="dialog" role="dialog" aria-labelledby="place-dialog-title" hidden>
   <header class="dialog-header">
@@ -13,22 +17,48 @@
   import { mapConfig } from "../config/map.js";
   import { createDialog } from "../scripts/dialog.js";
   import { createMap } from "../scripts/map.js";
+  import { HOME_TITLE, pageMeta, slugFromPath } from "../scripts/pages.js";
   import { placesInBuilding, selectionCenter } from "../scripts/places.js";
+
+  const mapElement = document.getElementById("map");
+  const initialSlug = mapElement.dataset.slug || null;
+  const initialPoint = mapElement.dataset.point ? mapElement.dataset.point.split(",").map(Number) : null;
 
   const placesRequest = fetch(mapConfig.places.url)
     .then((response) => (response.ok ? response.json() : { features: [] }))
     .then((data) => data.features ?? [])
     .catch(() => []);
+  const featureBySlug = async (slug) => (await placesRequest).find((feature) => feature.properties.slug === slug);
 
   let selection;
+  let pendingSlug = null;
+
+  const setUrl = (slug, title) => {
+    const path = slug ? `/${slug}` : "/";
+    if (location.pathname !== path) history.pushState({ slug }, "", path);
+    document.title = title;
+  };
+
   const dialog = createDialog(document.getElementById("place-dialog"), {
     onClose: () => selection?.clear(),
+    onPick: (place) => {
+      dialog.highlight(place.slug);
+      setUrl(place.slug, pageMeta(place).title);
+    },
   });
 
-  const { map, ready } = createMap("map", mapConfig, {
+  const config = initialPoint ? { ...mapConfig, center: initialPoint, zoom: mapConfig.focusZoom } : mapConfig;
+  const { map, ready } = createMap(mapElement, config, {
     onSelect: async (polygons, otherPolygons) => {
+      const target = pendingSlug;
+      pendingSlug = null;
       const places = placesInBuilding(await placesRequest, polygons, mapConfig.places.toleranceMetres, otherPolygons);
-      dialog.show(places);
+      if (target && !places.some((place) => place.slug === target || place.aliases?.includes(target))) {
+        const feature = await featureBySlug(target);
+        if (feature) places.unshift(feature.properties);
+      }
+      if (!target) setUrl(null, HOME_TITLE);
+      dialog.show(places, target);
       map.easeTo({
         center: selectionCenter(polygons),
         zoom: Math.max(map.getZoom(), mapConfig.focusZoom),
@@ -36,11 +66,42 @@
         duration: 700,
       });
     },
-    onClear: () => dialog.hide(),
+    onClear: () => {
+      dialog.hide();
+      setUrl(null, HOME_TITLE);
+    },
+  });
+
+  const afterRender = () =>
+    new Promise((resolve) => {
+      map.once("idle", resolve);
+      map.triggerRepaint();
+    });
+
+  const openSlug = async (slug) => {
+    const feature = await featureBySlug(slug);
+    if (!feature || !selection) return;
+    const point = feature.geometry.coordinates;
+    map.jumpTo({ center: point, zoom: Math.max(map.getZoom(), mapConfig.focusZoom) });
+    await afterRender();
+    pendingSlug = slug;
+    if (!selection.selectAt(point)) {
+      pendingSlug = null;
+      dialog.show([feature.properties], slug);
+      map.easeTo({ center: point, offset: dialog.offset(), duration: 400 });
+    }
+    document.title = pageMeta(feature.properties).title;
+  };
+
+  window.addEventListener("popstate", () => {
+    const slug = slugFromPath(location.pathname);
+    if (slug) openSlug(slug);
+    else selection?.clear();
   });
 
   ready.then((interactions) => {
     selection = interactions;
+    if (initialSlug) openSlug(initialSlug);
   });
 </script>
 
@@ -114,6 +175,20 @@
   .dialog-list :global(.place) {
     padding: 12px 16px;
     border-bottom: 1px solid #24242a;
+    border-left: 3px solid transparent;
+  }
+
+  .dialog-list :global(.place[tabindex]) {
+    cursor: pointer;
+  }
+
+  .dialog-list :global(.place[tabindex]:hover) {
+    background: rgba(255, 255, 255, 0.04);
+  }
+
+  .dialog-list :global(.place.is-active) {
+    background: rgba(30, 144, 255, 0.12);
+    border-left-color: #1e90ff;
   }
 
   .dialog-list :global(.place-name) {

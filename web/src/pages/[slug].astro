@@ -1,0 +1,17 @@
+---
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import MapPage from "../layouts/MapPage.astro";
+import { businessPaths } from "../scripts/pages.js";
+
+export function getStaticPaths() {
+  const directory = join(process.cwd(), "public/data/pins");
+  return readdirSync(directory)
+    .filter((name) => name.endsWith(".geojson"))
+    .flatMap((name) => businessPaths(JSON.parse(readFileSync(join(directory, name), "utf8")).features ?? []));
+}
+
+const { slug, point, title, description } = Astro.props;
+---
+
+<MapPage title={title} description={description} path={`/${slug}`} slug={slug} point={point} />

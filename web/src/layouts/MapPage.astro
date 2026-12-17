@@ -1,0 +1,25 @@
+---
+import Head from "../components/Head.astro";
+import Map from "../components/Map.astro";
+
+const { title, description, path, slug, point } = Astro.props;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <Head title={title} description={description} path={path} />
+  </head>
+  <body>
+    <Map slug={slug} point={point} />
+  </body>
+</html>
+
+<style is:global>
+  html,
+  body {
+    margin: 0;
+    height: 100%;
+    background: #111114;
+  }
+</style>

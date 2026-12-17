@@ -73,6 +73,7 @@ export function mergeDuplicates(places) {
       merged.set(id, { ...place });
       continue;
     }
+    if (place.slug && place.slug !== existing.slug) existing.aliases = union(existing.aliases, [place.slug]);
     existing.phones = union(existing.phones, place.phones);
     existing.websites = union(existing.websites, place.websites);
     existing.socials = union(existing.socials, place.socials);

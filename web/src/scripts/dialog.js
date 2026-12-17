@@ -7,9 +7,21 @@ function element(tag, className, text) {
   return node;
 }
 
-function placeItem(place) {
+export const slugsOf = (place) => [place.slug, ...(place.aliases ?? [])].filter(Boolean);
+
+function placeItem(place, onPick) {
   const view = placeView(place);
   const item = element("li", "place");
+  item.dataset.slugs = slugsOf(place).join(" ");
+  if (place.slug) {
+    item.tabIndex = 0;
+    item.addEventListener("click", (event) => {
+      if (!event.target.closest("a")) onPick(place);
+    });
+    item.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && event.target === item) onPick(place);
+    });
+  }
   item.append(element("h3", "place-name", view.name));
   if (view.category) item.append(element("p", "place-category", view.category));
   if (view.address) item.append(element("p", "place-address", view.address));
@@ -30,7 +42,7 @@ function placeItem(place) {
   return item;
 }
 
-export function createDialog(root, { onClose }) {
+export function createDialog(root, { onClose, onPick = () => {} }) {
   const title = root.querySelector("[data-title]");
   const list = root.querySelector("[data-list]");
   const empty = root.querySelector("[data-empty]");
@@ -45,12 +57,20 @@ export function createDialog(root, { onClose }) {
   });
 
   return {
-    show(places) {
+    show(places, activeSlug = null) {
       title.textContent = places.length === 1 ? "1 business here" : `${places.length} businesses here`;
-      list.replaceChildren(...places.map(placeItem));
+      list.replaceChildren(...places.map((place) => placeItem(place, onPick)));
       empty.hidden = places.length > 0;
       root.hidden = false;
       list.scrollTop = 0;
+      this.highlight(activeSlug);
+    },
+    highlight(slug) {
+      for (const item of list.children) {
+        const active = Boolean(slug) && item.dataset.slugs.split(" ").includes(slug);
+        item.classList.toggle("is-active", active);
+        if (active) item.scrollIntoView({ block: "nearest" });
+      }
     },
     hide() {
       root.hidden = true;
