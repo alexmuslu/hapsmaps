@@ -13,7 +13,20 @@ PINS_DIR = ROOT / "data" / "pins"
 FALLBACK_CATEGORY = "other"
 
 
-def pins_query(path, min_confidence):
+def freshness_filter(release, max_age_months, excluded_only_sources):
+    clauses = []
+    if excluded_only_sources:
+        excluded = ", ".join(f"'{name}'" for name in excluded_only_sources)
+        clauses.append(f"NOT (len(source_datasets) > 0 AND list_has_all([{excluded}], source_datasets))")
+    if max_age_months:
+        reference = release[:10]
+        clauses.append(
+            f"(source_updated IS NULL OR TRY_CAST(substr(source_updated, 1, 10) AS DATE) >= DATE '{reference}' - INTERVAL {int(max_age_months)} MONTH)"
+        )
+    return "".join(f"\n          AND {clause}" for clause in clauses)
+
+
+def pins_query(path, min_confidence, freshness=""):
     return f"""
         SELECT
             id,
@@ -27,11 +40,12 @@ def pins_query(path, min_confidence):
             socials,
             phones,
             brand,
+            source_datasets,
             round(lon::DOUBLE, 6) AS lon,
             round(lat::DOUBLE, 6) AS lat
         FROM read_parquet('{path}')
         WHERE confidence >= {min_confidence}
-          AND coalesce(operating_status, 'open') <> 'permanently_closed'
+          AND coalesce(operating_status, 'open') <> 'permanently_closed'{freshness}
         ORDER BY id
     """
 
@@ -72,18 +86,31 @@ def release_from_path(path, region_key):
     return Path(path).stem.removeprefix(f"{region_key}_")
 
 
-def build_pins(region_key, parquet_path, min_confidence, output_path):
+def count_sources(features):
+    counts = {}
+    for feature in features:
+        for dataset in feature["properties"].pop("source_datasets", []):
+            counts[dataset] = counts.get(dataset, 0) + 1
+    return dict(sorted(counts.items()))
+
+
+def build_pins(region_key, parquet_path, min_confidence, output_path, max_age_months=None, excluded_only_sources=()):
     con = duckdb.connect()
-    relation = con.sql(pins_query(parquet_path, min_confidence))
+    release = release_from_path(parquet_path, region_key)
+    freshness = freshness_filter(release, max_age_months, list(excluded_only_sources))
+    relation = con.sql(pins_query(parquet_path, min_confidence, freshness))
     rows = relation.fetchall()
     metadata = {
         "region": region_key,
-        "release": release_from_path(parquet_path, region_key),
+        "release": release,
         "min_confidence": min_confidence,
+        "max_source_age_months": max_age_months,
+        "excluded_only_sources": list(excluded_only_sources),
         "count": len(rows),
     }
     output_path.parent.mkdir(parents=True, exist_ok=True)
     geojson = to_geojson(rows, relation.columns, metadata)
+    metadata["sources"] = count_sources(geojson["features"])
     add_groups(geojson["features"])
     add_slugs(geojson["features"])
     output_path.write_text(json.dumps(geojson, ensure_ascii=False, separators=(",", ":")))
@@ -98,10 +125,17 @@ def main():
     region = load_region(args.region)
     parquet_path = find_parquet(args.region)
     output_path = PINS_DIR / f"{args.region}.geojson"
-    metadata = build_pins(args.region, parquet_path, region["min_confidence"], output_path)
+    metadata = build_pins(
+        args.region,
+        parquet_path,
+        region["min_confidence"],
+        output_path,
+        region.get("max_source_age_months"),
+        region.get("excluded_only_sources", []),
+    )
 
     print(f"Release: {metadata['release']} | min_confidence: {metadata['min_confidence']}")
-    print(f"Pins: {metadata['count']}")
+    print(f"Pins: {metadata['count']} | sources: {metadata['sources']}")
     print(f"GeoJSON: {output_path} ({output_path.stat().st_size / 1024:.0f} KiB)")
 
 

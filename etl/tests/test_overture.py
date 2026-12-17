@@ -78,7 +78,7 @@ def test_query_filters_by_bbox_on_overture_shaped_parquet(tmp_path, config_path)
             {{'names': {{'primary': NULL::VARCHAR}}}} AS brand,
             ST_Point({lon}, {lat}) AS geometry,
             {{'xmin': {lon}, 'xmax': {lon}, 'ymin': {lat}, 'ymax': {lat}}} AS bbox,
-            [{{'dataset': 'meta', 'record_id': '{pid}'}}] AS sources"""
+            [{{'dataset': 'meta', 'record_id': '{pid}', 'update_time': '2026-11-01T00:00:00Z'}}, {{'dataset': 'Overture', 'record_id': '{pid}', 'update_time': '2026-12-11T00:00:00Z'}}] AS sources"""
         for pid, lon, lat in rows
     ]
     con.sql(f"COPY ({' UNION ALL '.join(selects)}) TO '{path}' (FORMAT parquet)")
@@ -98,6 +98,8 @@ def test_query_filters_by_bbox_on_overture_shaped_parquet(tmp_path, config_path)
     assert records[0]["category"] == "coffee_shop"
     assert records[0]["address"] == "1 Queen Street"
     assert records[0]["lon"] == pytest.approx(174.765)
+    assert records[0]["source_datasets"] == ["meta"]
+    assert records[0]["source_updated"].startswith("2026-11-01")
 
 
 def test_latest_release_reads_catalog(tmp_path):

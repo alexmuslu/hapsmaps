@@ -63,6 +63,8 @@ def build_query(path, region):
             addresses[1].locality AS locality,
             addresses[1].postcode AS postcode,
             brand.names.primary AS brand,
+            list_sort(list_distinct(list_transform(list_filter(sources, lambda s: s.dataset <> 'Overture'), lambda s: s.dataset))) AS source_datasets,
+            CAST(list_max(list_transform(list_filter(sources, lambda s: s.dataset <> 'Overture'), lambda s: s.update_time)) AS VARCHAR) AS source_updated,
             ST_X(geometry) AS lon,
             ST_Y(geometry) AS lat
         FROM read_parquet('{path}', hive_partitioning = true)

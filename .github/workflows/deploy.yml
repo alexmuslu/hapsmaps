@@ -100,7 +100,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: data/overture
-          key: overture-${{ env.REGION }}-${{ steps.release.outputs.value }}
+          key: overture-${{ env.REGION }}-${{ steps.release.outputs.value }}-${{ hashFiles('etl/hapsmaps/overture.py') }}
       - name: Extract places
         if: steps.overture.outputs.cache-hit != 'true'
         working-directory: etl
