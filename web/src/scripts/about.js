@@ -29,6 +29,6 @@ export function changesNotice({ releases, minConfidence, maxAgeMonths, excludedO
     ...(maxAgeMonths ? [`Places whose sources have not been updated in the last ${maxAgeMonths} months before the release are removed.`] : []),
     "Only the fields shown on the map are kept: name, categories, address, locality, websites, social links and phone numbers. Coordinates are rounded to six decimals.",
     "Places with the same name and address are merged into one entry, and their phone numbers and links are combined.",
-    "Each place is given a category group and a link (slug) by Haps.",
+    "Each place is given a category group and a link (slug) by Haps Maps.",
   ];
 }
