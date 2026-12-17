@@ -1,4 +1,4 @@
-import { Map, NavigationControl, setWorkerUrl } from "maplibre-gl";
+import { Map, setWorkerUrl } from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { mapConfig } from "../config/map.js";
@@ -30,7 +30,6 @@ export function createMap(container, config = mapConfig, handlers = {}) {
   map.setMissingStyleImageResolver((id) => {
     if (!map.hasImage(id)) map.addImage(id, emptyImage());
   });
-  map.addControl(new NavigationControl({ visualizePitch: true }), "top-right");
   const ready = new Promise((resolve) => {
     map.on("load", () => {
       const attribution = map.getContainer().querySelector(".maplibregl-ctrl-attrib");
