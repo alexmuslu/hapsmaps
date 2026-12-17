@@ -63,7 +63,6 @@ jobs:
       id-token: write
     env:
       DEPLOY_ENV: ${{ github.ref_name == 'main' && 'prod' || 'dev' }}
-      WRANGLER_ENV: ${{ github.ref_name == 'main' && '' || 'dev' }}
       SITE_URL: ${{ github.ref_name == 'main' && 'https://haps.co.nz' || 'https://dev.haps.co.nz' }}
       ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
       ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
@@ -119,7 +118,12 @@ jobs:
         run: terraform apply -input=false -auto-approve -target=cloudflare_worker.site
       - name: Deploy code
         working-directory: web
-        run: npx wrangler deploy --env="$WRANGLER_ENV"
+        run: |
+          if [ "$DEPLOY_ENV" = "prod" ]; then
+            npx wrangler deploy --env=""
+          else
+            npx wrangler deploy --env=dev
+          fi
       - name: Terraform apply all
         working-directory: infra
         run: terraform apply -input=false -auto-approve
