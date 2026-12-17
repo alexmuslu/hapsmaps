@@ -20,6 +20,10 @@ resource "cloudflare_worker" "site" {
     enabled          = false
     previews_enabled = false
   }
+
+  lifecycle {
+    ignore_changes = [tags]
+  }
 }
 
 resource "cloudflare_workers_custom_domain" "site" {
