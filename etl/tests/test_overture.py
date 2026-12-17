@@ -1,7 +1,7 @@
 import duckdb
 import pytest
 
-from hapsmaps.overture import build_query, latest_release, load_region
+from hapsmaps.overture import build_query, full_query, latest_release, load_region
 
 REGION_TOML = """
 [test_region]
@@ -50,6 +50,12 @@ def test_build_query_uses_path_and_bbox(config_path):
     assert "bbox.ymax <= -36.84" in query
 
 
+def test_full_query_keeps_every_column_inside_the_bbox(config_path):
+    query = full_query("az://release/x/*", load_region("test_region", config_path))
+    assert query.startswith("SELECT * FROM read_parquet('az://release/x/*'")
+    assert "bbox.xmin >= 174.75" in query
+
+
 def test_query_filters_by_bbox_on_overture_shaped_parquet(tmp_path, config_path):
     con = duckdb.connect()
     try:
@@ -71,12 +77,20 @@ def test_query_filters_by_bbox_on_overture_shaped_parquet(tmp_path, config_path)
             [{{'freeform': '1 Queen Street', 'locality': 'Auckland', 'postcode': '1010'}}] AS addresses,
             {{'names': {{'primary': NULL::VARCHAR}}}} AS brand,
             ST_Point({lon}, {lat}) AS geometry,
-            {{'xmin': {lon}, 'xmax': {lon}, 'ymin': {lat}, 'ymax': {lat}}} AS bbox"""
+            {{'xmin': {lon}, 'xmax': {lon}, 'ymin': {lat}, 'ymax': {lat}}} AS bbox,
+            [{{'dataset': 'meta', 'record_id': '{pid}'}}] AS sources"""
         for pid, lon, lat in rows
     ]
     con.sql(f"COPY ({' UNION ALL '.join(selects)}) TO '{path}' (FORMAT parquet)")
 
-    result = con.sql(build_query(str(path), load_region("test_region", config_path)))
+    region = load_region("test_region", config_path)
+    full_path = tmp_path / "full.parquet"
+    con.sql(f"COPY ({full_query(str(path), region)}) TO '{full_path}' (FORMAT parquet)")
+    full = con.sql(f"SELECT * FROM read_parquet('{full_path}')")
+    assert {"sources", "names", "addresses", "bbox"} <= set(full.columns)
+    assert [row[0] for row in con.sql(f"SELECT id FROM read_parquet('{full_path}')").fetchall()] == ["inside"]
+
+    result = con.sql(build_query(str(full_path), region))
     records = [dict(zip(result.columns, row)) for row in result.fetchall()]
 
     assert [r["id"] for r in records] == ["inside"]

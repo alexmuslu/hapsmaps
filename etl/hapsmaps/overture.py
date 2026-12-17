@@ -7,6 +7,7 @@ import duckdb
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG_PATH = ROOT / "config" / "regions.toml"
 OUTPUT_DIR = ROOT / "data" / "overture"
+FULL_DIR = "full"
 STAC_CATALOG = "https://stac.overturemaps.org/catalog.json"
 SOURCES = {
     "azure": "az://release/{release}/theme=places/type=place/*",
@@ -65,11 +66,19 @@ def build_query(path, region):
             ST_X(geometry) AS lon,
             ST_Y(geometry) AS lat
         FROM read_parquet('{path}', hive_partitioning = true)
-        WHERE bbox.xmin >= {region['min_lon']}
-          AND bbox.xmax <= {region['max_lon']}
-          AND bbox.ymin >= {region['min_lat']}
-          AND bbox.ymax <= {region['max_lat']}
+        WHERE {bbox_filter(region)}
     """
+
+
+def bbox_filter(region):
+    return (
+        f"bbox.xmin >= {region['min_lon']} AND bbox.xmax <= {region['max_lon']} "
+        f"AND bbox.ymin >= {region['min_lat']} AND bbox.ymax <= {region['max_lat']}"
+    )
+
+
+def full_query(path, region):
+    return f"SELECT * FROM read_parquet('{path}', hive_partitioning = true) WHERE {bbox_filter(region)}"
 
 
 def extract(region_key, release, source, output_dir=OUTPUT_DIR):
@@ -77,15 +86,18 @@ def extract(region_key, release, source, output_dir=OUTPUT_DIR):
     con = connect(source)
     release = release or latest_release(con)
     path = SOURCES[source].format(release=release)
-    output_dir.mkdir(parents=True, exist_ok=True)
+    full_path = output_dir / FULL_DIR / f"{region_key}_{release}.parquet"
     parquet_path = output_dir / f"{region_key}_{release}.parquet"
+    full_path.parent.mkdir(parents=True, exist_ok=True)
 
     print(f"Region: {region['name']} | release: {release} | source: {source}")
-    con.sql(f"COPY ({build_query(path, region)}) TO '{parquet_path}' (FORMAT parquet)")
+    con.sql(f"COPY ({full_query(path, region)}) TO '{full_path}' (FORMAT parquet)")
+    con.sql(f"COPY ({build_query(full_path, region)}) TO '{parquet_path}' (FORMAT parquet)")
 
     count = con.sql(f"SELECT count(*) FROM read_parquet('{parquet_path}')").fetchall()[0][0]
     print(f"Places: {count}")
     print(f"Parquet: {parquet_path}")
+    print(f"Full archive: {full_path}")
     return count
 
 
