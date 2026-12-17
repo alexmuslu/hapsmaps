@@ -6,8 +6,10 @@ import {
   containsPoint,
   emptyImage,
   highlightFeature,
+  interiorPoint,
   labelLayerId,
   pickPolygon,
+  rayPolygon,
   selectedBuildingLayer,
   selectedBuildingSource,
   selectBuilding,
@@ -149,12 +151,61 @@ describe("selectBuilding", () => {
     expect(fromPodium.footprints).toEqual([[square(0, 0, 10)]]);
   });
 
-  it("adds roof parts that sit on a building without an outline", () => {
+  it("adds roof parts and towers standing inside a building without an outline", () => {
     const body = feature(20, [square(0, 0, 4)], { render_height: 30 });
     const roof = feature(21, [square(1, 1, 1)], { render_height: 34, render_min_height: 30 });
-    const tallNeighbourOnPodium = feature(22, [square(2, 2, 1)], { render_height: 90 });
-    const { parts } = selectBuilding([body, roof, tallNeighbourOnPodium], body, [0.5, 0.5]);
-    expect(parts.map((part) => part.id)).toEqual([20, 21]);
+    const tower = feature(22, [square(2.5, 2.5, 1)], { render_height: 90 });
+    const { parts } = selectBuilding([body, roof, tower], body, [0.5, 0.5]);
+    expect(ids({ parts })).toEqual([20, 21, 22]);
+  });
+
+  it("joins side-by-side parts bridged by a roof that rests on both", () => {
+    const west = feature(30, [square(0, 0, 2)], { render_height: 116 });
+    const east = feature(31, [square(2, 0, 2)], { render_height: 108 });
+    const crown = feature(32, [square(1, 0.5, 2)], { render_height: 120, render_min_height: 108 });
+    const { parts } = selectBuilding([west, east, crown], west, [0.5, 0.5]);
+    expect(ids({ parts })).toEqual([30, 31, 32]);
+  });
+
+  it("keeps a neighbour that only shares a wall or a corner out", () => {
+    const body = feature(40, [square(0, 0, 2)], { render_height: 30 });
+    const wallNeighbour = feature(41, [square(2, 0, 2)], { render_height: 60 });
+    const roof = feature(42, [square(1, 1, 1)], { render_height: 34, render_min_height: 30 });
+    const cornerNeighbour = feature(43, [square(2, 2, 1)], { render_height: 90 });
+    const { parts } = selectBuilding([body, wallNeighbour, roof, cornerNeighbour], body, [0.5, 0.5]);
+    expect(ids({ parts })).toEqual([40, 42]);
+  });
+});
+
+describe("interiorPoint", () => {
+  it("returns a point inside an L-shaped polygon whose centroid is outside", () => {
+    const l = [[[0, 0], [10, 0], [10, 1], [1, 1], [1, 10], [0, 10], [0, 0]]];
+    const point = interiorPoint(l);
+    expect(containsPoint({ type: "Polygon", coordinates: l }, point)).toBe(true);
+  });
+});
+
+describe("rayPolygon", () => {
+  const lon0 = 174.765;
+  const lat0 = -36.848;
+  const metre = 1 / 110540;
+  const block = (northMetres) => [
+    [lon0, lat0 + northMetres * metre],
+    [lon0 + 0.0002, lat0 + northMetres * metre],
+    [lon0 + 0.0002, lat0 + (northMetres + 10) * metre],
+    [lon0, lat0 + (northMetres + 10) * metre],
+    [lon0, lat0 + northMetres * metre],
+  ];
+  const merged = { type: "MultiPolygon", coordinates: [[block(0)], [block(40)]] };
+
+  it("finds the facade the camera ray hits instead of the ground behind it", () => {
+    const groundBehind = [lon0 + 0.0001, lat0 + 30 * metre];
+    const hit = rayPolygon(merged, { render_height: 30, render_min_height: 0 }, groundBehind, { bearing: 0, pitch: 60 });
+    expect(hit).toEqual([block(0)]);
+  });
+
+  it("leaves top-down clicks to the ground point", () => {
+    expect(rayPolygon(merged, { render_height: 30 }, [lon0, lat0], { bearing: 0, pitch: 0 })).toBeUndefined();
   });
 });
 

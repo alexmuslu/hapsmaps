@@ -76,8 +76,55 @@ export function pickPolygon(geometry, point) {
   ).polygon;
 }
 
-function polygonsOverlap(a, b) {
-  return a[0].some((vertex) => polygonContains(b, vertex)) || b[0].some((vertex) => polygonContains(a, vertex));
+function offsetPoint([lon, lat], bearingDegrees, metres) {
+  const angle = (bearingDegrees * Math.PI) / 180;
+  return [lon + (Math.sin(angle) * metres) / metresPerDegreeLon(lat), lat + (Math.cos(angle) * metres) / METRES_PER_DEGREE_LAT];
+}
+
+export function rayPolygon(geometry, properties, ground, { bearing = 0, pitch = 0 } = {}) {
+  if (pitch < 5) return undefined;
+  const candidates = polygons(geometry);
+  const height = properties?.render_height ?? 0;
+  const base = properties?.render_min_height ?? 0;
+  const slope = Math.tan((pitch * Math.PI) / 180);
+  const reach = Math.min(height * slope + 1, 1500);
+  for (let distance = reach; distance >= 0; distance -= 0.5) {
+    const altitude = distance / slope;
+    if (altitude > height || altitude < base) continue;
+    const point = offsetPoint(ground, bearing + 180, distance);
+    const hit = candidates.find((polygon) => polygonContains(polygon, point));
+    if (hit) return hit;
+  }
+  return undefined;
+}
+
+function metresToRing(ring, [px, py]) {
+  const kx = metresPerDegreeLon(py);
+  let best = Infinity;
+  for (let i = 1; i < ring.length; i++) {
+    const [ax, ay] = ring[i - 1];
+    const [bx, by] = ring[i];
+    const [x, y] = [(px - ax) * kx, (py - ay) * METRES_PER_DEGREE_LAT];
+    const [dx, dy] = [(bx - ax) * kx, (by - ay) * METRES_PER_DEGREE_LAT];
+    const lengthSquared = dx * dx + dy * dy;
+    const t = lengthSquared === 0 ? 0 : Math.max(0, Math.min(1, (x * dx + y * dy) / lengthSquared));
+    best = Math.min(best, Math.hypot(x - t * dx, y - t * dy));
+  }
+  return best;
+}
+
+const EDGE_METRES = 0.3;
+const strictlyInside = (polygon, point) => polygonContains(polygon, point) && metresToRing(polygon[0], point) > EDGE_METRES;
+const insideOrOnEdge = (polygon, point) => polygonContains(polygon, point) || metresToRing(polygon[0], point) <= EDGE_METRES;
+
+function polygonsOverlap(a, b, inside = strictlyInside) {
+  return a[0].some((vertex) => inside(b, vertex)) || b[0].some((vertex) => inside(a, vertex));
+}
+
+function containedIn(inner, outer) {
+  const vertices = inner[0];
+  const inside = vertices.filter((vertex) => insideOrOnEdge(outer, vertex)).length;
+  return inside / vertices.length >= 0.8 && polygonContains(outer, centroid(vertices));
 }
 
 const isHidden = (properties) => properties?.hide_3d === true || properties?.hide_3d === "true";
@@ -106,13 +153,34 @@ export function allPolygons(features) {
     .map((piece) => piece.polygon);
 }
 
-function sitsOn(candidate, part) {
-  return (candidate.properties?.render_min_height ?? 0) > 0 && polygonContains(part.polygon, centroid(candidate.polygon[0]));
+const top = (piece) => piece.properties?.render_height ?? 0;
+const bottom = (piece) => piece.properties?.render_min_height ?? 0;
+
+function restsOn(roof, body) {
+  return bottom(roof) > 0 && bottom(roof) <= top(body) + 1 && top(body) >= bottom(roof) - 1 && polygonsOverlap(roof.polygon, body.polygon);
 }
 
-export function selectBuilding(features, seed, point) {
-  const first = pickPolygon(seed.geometry, point);
-  if (!first) return { parts: [], footprints: [] };
+function samePiece(a, b) {
+  return a.id === b.id && polygonsOverlap(a.polygon, b.polygon, polygonContains);
+}
+
+export function interiorPoint(polygon) {
+  const ring = polygon[0];
+  const middle = centroid(ring);
+  if (polygonContains(polygon, middle)) return middle;
+  for (let i = 0; i < ring.length; i++) {
+    for (let j = i + 2; j < ring.length; j++) {
+      const point = [(ring[i][0] + ring[j][0]) / 2, (ring[i][1] + ring[j][1]) / 2];
+      if (polygonContains(polygon, point)) return point;
+    }
+  }
+  return ring[0];
+}
+
+export function selectBuilding(features, seed, point, view = {}) {
+  const first = rayPolygon(seed.geometry, seed.properties, point, view) ?? pickPolygon(seed.geometry, point);
+  if (!first) return { parts: [], footprints: [], anchor: undefined };
+  const anchor = { id: seed.id, point: interiorPoint(first) };
   const all = pieces(features);
   const visible = all.filter((piece) => !piece.hidden);
   const start = visible.find((piece) => key(piece.polygon) === key(first)) ?? { id: seed.id, polygon: first, properties: seed.properties };
@@ -125,6 +193,7 @@ export function selectBuilding(features, seed, point) {
     return {
       parts: parts.some((part) => key(part.polygon) === key(first)) ? parts : [start, ...parts],
       footprints: outlines.map((o) => o.polygon),
+      anchor,
     };
   }
 
@@ -136,7 +205,12 @@ export function selectBuilding(features, seed, point) {
     for (const candidate of visible) {
       if (seen.has(key(candidate.polygon))) continue;
       const joins = selected.some(
-        (part) => (candidate.id === part.id && polygonsOverlap(candidate.polygon, part.polygon)) || sitsOn(candidate, part),
+        (part) =>
+          samePiece(candidate, part) ||
+          restsOn(candidate, part) ||
+          restsOn(part, candidate) ||
+          containedIn(candidate.polygon, part.polygon) ||
+          containedIn(part.polygon, candidate.polygon),
       );
       if (joins) {
         seen.add(key(candidate.polygon));
@@ -145,7 +219,7 @@ export function selectBuilding(features, seed, point) {
       }
     }
   }
-  return { parts: selected, footprints: selected.map((part) => part.polygon) };
+  return { parts: selected, footprints: selected.map((part) => part.polygon), anchor };
 }
 
 function pushOut(ring, metres) {
