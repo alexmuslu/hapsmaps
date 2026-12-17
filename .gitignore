@@ -32,3 +32,4 @@ backup.sql
 *.gpg
 
 web/public/data/
+*.tfvars
