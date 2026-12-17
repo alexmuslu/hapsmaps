@@ -25,7 +25,7 @@ export function createMap(container, config = mapConfig, handlers = {}) {
     pitch: config.pitch,
     bearing: config.bearing,
     maxPitch: config.maxPitch,
-    attributionControl: { compact: true },
+    attributionControl: { compact: true, customAttribution: '<a href="/about">About &amp; licenses</a>' },
   });
   map.setMissingStyleImageResolver((id) => {
     if (!map.hasImage(id)) map.addImage(id, emptyImage());

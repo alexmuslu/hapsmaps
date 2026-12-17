@@ -18,7 +18,7 @@ STREET_TYPES = {
 NOT_STREET_WORDS = {"unit", "shop", "suite", "level", "floor", "ground", "tenancy", "the", "of", "and", "corner", "cnr"}
 RESERVED = frozenset({
     "404", "500", "_astro", "about", "account", "admin", "api", "app", "assets", "auth", "contact", "data",
-    "favicon", "haps", "help", "index", "login", "logout", "map", "me", "privacy", "register", "robots",
+    "favicon", "haps", "help", "index", "licenses", "login", "logout", "map", "me", "privacy", "register", "robots",
     "search", "settings", "signin", "signup", "sitemap", "static", "terms",
 })
 
