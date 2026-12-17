@@ -91,11 +91,12 @@ def main(public):
     public.mkdir(parents=True, exist_ok=True)
     (public / "favicon.svg").write_text(svg())
     icon(32).save(public / "favicon-32.png")
+    icon(64).save(public / "favicon.ico", sizes=[(16, 16), (32, 32), (48, 48)])
     icon(180, BACKGROUND, margin=1 / 8).save(public / "apple-touch-icon.png")
     icon(192, BACKGROUND, margin=1 / 8).save(public / "icon-192.png")
     icon(512, BACKGROUND, margin=1 / 8).save(public / "icon-512.png")
     (public / "site.webmanifest").write_text(json.dumps(manifest(), indent=2) + "\n")
-    for name in ("favicon.svg", "favicon-32.png", "apple-touch-icon.png", "icon-192.png", "icon-512.png", "site.webmanifest"):
+    for name in ("favicon.svg", "favicon-32.png", "favicon.ico", "apple-touch-icon.png", "icon-192.png", "icon-512.png", "site.webmanifest"):
         print(f"{public / name} {(public / name).stat().st_size // 1024} KiB")
 
 
