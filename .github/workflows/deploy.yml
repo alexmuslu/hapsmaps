@@ -97,7 +97,7 @@ jobs:
         run: echo "value=$(python -c "import tomllib; print(tomllib.load(open('config/regions.toml', 'rb'))['$REGION']['release'])")" >> "$GITHUB_OUTPUT"
       - name: Restore Overture extract
         id: overture
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: data/overture
           key: overture-${{ env.REGION }}-${{ steps.release.outputs.value }}-${{ hashFiles('etl/hapsmaps/overture.py') }}
