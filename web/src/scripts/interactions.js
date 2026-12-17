@@ -50,7 +50,7 @@ export function bindInteractions(map, { buildings }, { onSelect = () => {}, onCl
       return;
     }
     draw(parts);
-    const key = (polygon) => JSON.stringify(polygon[0][0]);
+    const key = (polygon) => JSON.stringify(polygon[0]);
     const selectedKeys = new Set([...selected, ...parts.map((part) => part.polygon)].map(key));
     onSelect(selected, allPolygons(features).filter((polygon) => !selectedKeys.has(key(polygon))));
   });

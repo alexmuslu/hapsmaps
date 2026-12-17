@@ -128,7 +128,7 @@ function containedIn(inner, outer) {
 }
 
 const isHidden = (properties) => properties?.hide_3d === true || properties?.hide_3d === "true";
-const key = (polygon) => JSON.stringify(polygon[0][0]);
+const key = (polygon) => JSON.stringify(polygon[0]);
 
 function pieces(features) {
   const seen = new Set();
@@ -199,21 +199,8 @@ export function selectBuilding(features, seed, point, view = {}) {
   const first = rayPolygon(seed.geometry, seed.properties, point, view) ?? pickPolygon(seed.geometry, point);
   if (!first) return { parts: [], footprints: [], anchor: undefined };
   const anchor = { id: seed.id, point: interiorPoint(first) };
-  const all = pieces(features);
-  const visible = all.filter((piece) => !piece.hidden);
+  const visible = pieces(features).filter((piece) => !piece.hidden);
   const start = visible.find((piece) => key(piece.polygon) === key(first)) ?? { id: seed.id, polygon: first, properties: seed.properties };
-
-  const outline = all.find((piece) => piece.hidden && polygonContains(piece.polygon, centroid(first[0])));
-  if (outline) {
-    const outlines = grow([outline], all.filter((piece) => piece.hidden), samePiece);
-    const inside = (piece) => outlines.some((o) => polygonContains(o.polygon, centroid(piece.polygon[0])));
-    const parts = visible.filter(inside);
-    return {
-      parts: parts.some((part) => key(part.polygon) === key(first)) ? parts : [start, ...parts],
-      footprints: outlines.map((o) => o.polygon),
-      anchor,
-    };
-  }
 
   const selected = grow(
     [start],

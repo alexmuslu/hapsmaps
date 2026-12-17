@@ -137,30 +137,23 @@ describe("selectBuilding", () => {
     expect(parts.map((part) => part.polygon)).toEqual([[square(0, 0, 2)], [square(1.5, 0, 2)]]);
   });
 
-  it("selects every part inside the hidden outline, whichever part is clicked", () => {
-    const outline = feature(100, [square(0, 0, 10)], { hide_3d: true });
-    const podium = feature(10, [square(0, 0, 10)], { render_height: 10 });
-    const tower = feature(11, [square(1, 1, 3)], { render_height: 180 });
-    const crown = feature(12, [square(1.5, 1.5, 1)], { render_height: 185 });
-    const nextDoor = feature(13, [square(10, 0, 5)], { render_height: 117 });
-    const features = [outline, podium, tower, crown, nextDoor];
-    const fromPodium = selectBuilding(features, podium, [8, 8]);
-    const fromCrown = selectBuilding(features, crown, [2, 2]);
-    expect(ids(fromPodium)).toEqual([10, 11, 12]);
-    expect(ids(fromCrown)).toEqual([10, 11, 12]);
-    expect(fromPodium.footprints).toEqual([[square(0, 0, 10)]]);
+  it("treats a hidden outline as a footprint only, so a complex does not swallow its neighbours", () => {
+    const complex = feature(100, [square(0, 0, 10)], { hide_3d: true });
+    const tower = feature(10, [square(1, 1, 3)], { render_height: 180 });
+    const crown = feature(11, [square(1.5, 1.5, 1)], { render_height: 200, render_min_height: 180 });
+    const nextDoor = feature(12, [square(6, 6, 3)], { render_height: 81 });
+    const result = selectBuilding([complex, tower, crown, nextDoor], tower, [2, 2]);
+    expect(ids(result)).toEqual([10, 11]);
   });
 
-  it("keeps a different building's outline that shares the same id out", () => {
-    const outlines = feature(100, [square(0, 0, 4), square(20, 0, 4)], { hide_3d: true });
-    const tower = feature(10, [square(1, 1, 2)], { render_height: 56 });
-    const farAway = feature(11, [square(21, 1, 2)], { render_height: 60 });
-    const result = selectBuilding([outlines, tower, farAway], tower, [2, 2]);
-    expect(ids(result)).toEqual([10]);
-    expect(result.footprints).toEqual([[square(0, 0, 4)]]);
+  it("tells apart neighbours whose outlines start at the same corner", () => {
+    const tower = feature(60, [[[2, 0], [2, 2], [0, 2], [0, 0], [2, 0]]], { render_height: 115 });
+    const shop = feature(61, [[[2, 0], [3, 0], [3, 1], [2, 1], [2, 0]]], { render_height: 8 });
+    const { parts } = selectBuilding([shop, tower], tower, [1, 1]);
+    expect(ids({ parts })).toEqual([60]);
   });
 
-  it("adds roof parts and towers standing inside a building without an outline", () => {
+  it("adds roof parts and towers standing inside a building", () => {
     const body = feature(20, [square(0, 0, 4)], { render_height: 30 });
     const roof = feature(21, [square(1, 1, 1)], { render_height: 34, render_min_height: 30 });
     const tower = feature(22, [square(2.5, 2.5, 1)], { render_height: 90 });
