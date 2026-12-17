@@ -33,6 +33,27 @@ export function nearbyPoints([lng, lat]) {
   return [[lng, lat], ...around];
 }
 
+const BAND_GAP = 0.4;
+
+export function paint(feature, colour) {
+  if (!Array.isArray(colour)) {
+    if (colour) feature.properties.color = colour;
+    return [feature];
+  }
+  const base = feature.properties.render_min_height;
+  const span = feature.properties.render_height - base;
+  let start = base;
+  return colour.map(({ color, share }, index) => {
+    const end = index === colour.length - 1 ? base + span : start + span * share;
+    const band = {
+      ...feature,
+      properties: { render_min_height: start, render_height: index === colour.length - 1 ? end : Math.max(start, end - BAND_GAP), color },
+    };
+    start = end;
+    return band;
+  });
+}
+
 const anchorsOf = (parts) => parts.map((part) => ({ id: part.id, point: interiorPoint(part.polygon) }));
 
 export function bindInteractions(map, { buildings }, { onSelect = () => {}, onClear = () => {} } = {}, fillers = { current: () => [] }) {
@@ -51,11 +72,10 @@ export function bindInteractions(map, { buildings }, { onSelect = () => {}, onCl
       ...parts,
       ...bodies.map((filler) => ({ polygon: filler.geometry.coordinates, properties: { render_height: filler.properties.render_height } })),
     ];
-    const signature = `${colour}|${shapes.map((shape) => JSON.stringify(shape.polygon)).sort().join("|")}`;
+    const signature = `${JSON.stringify(colour)}|${shapes.map((shape) => JSON.stringify(shape.polygon)).sort().join("|")}`;
     if (signature === drawn) return;
     drawn = signature;
-    const features = shapes.map((shape) => highlightFeature(shape));
-    if (colour) for (const feature of features) feature.properties.color = colour;
+    const features = shapes.flatMap((shape) => paint(highlightFeature(shape), colour));
     map.getSource("selected-building").setData({ type: "FeatureCollection", features });
   };
 

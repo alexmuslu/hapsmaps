@@ -55,19 +55,23 @@ export function createFilterBar(root, { categories, onChange }) {
     chips.replaceChildren(...categoryChips, ...groupChips);
   };
 
+  let found = [];
+
+  const pick = (entry) => {
+    filter.categories.add(entry.key);
+    chosen.set(entry.key, entry);
+    search.value = "";
+    results.hidden = true;
+    changed();
+  };
+
   const showResults = () => {
-    const found = searchCategories(categories(), search.value);
+    found = searchCategories(categories(), search.value);
     results.replaceChildren(
       ...found.map((entry) => {
         const item = document.createElement("li");
         const button = chip(`${entry.label} · ${entry.count}`, entry.group.color);
-        button.addEventListener("click", () => {
-          filter.categories.add(entry.key);
-          chosen.set(entry.key, entry);
-          search.value = "";
-          results.hidden = true;
-          changed();
-        });
+        button.addEventListener("click", () => pick(entry));
         item.append(button);
         return item;
       }),
@@ -77,6 +81,10 @@ export function createFilterBar(root, { categories, onChange }) {
 
   search.addEventListener("input", showResults);
   search.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && found.length > 0) {
+      event.preventDefault();
+      pick(found[0]);
+    }
     if (event.key === "Escape") {
       search.value = "";
       results.hidden = true;

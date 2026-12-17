@@ -26,7 +26,7 @@ const { slug = "", point = [] } = Astro.props;
   import { groupOf } from "../config/groups.js";
   import { createDialog } from "../scripts/dialog.js";
   import { createFilterBar } from "../scripts/filterbar.js";
-  import { categoryIndex, dominantGroup, isActive } from "../scripts/filters.js";
+  import { categoryIndex, colourBands, dominantGroup, isActive } from "../scripts/filters.js";
   import { filteredBuildings } from "../scripts/highlights.js";
   import { createMap } from "../scripts/map.js";
   import { HOME_TITLE, pageMeta, slugFromPath } from "../scripts/pages.js";
@@ -58,6 +58,8 @@ const { slug = "", point = [] } = Astro.props;
     const picked = target && places.find((place) => place.slug === target || place.aliases?.includes(target));
     if (picked) return groupOf(picked).color;
     const active = isActive(filterBar.filter);
+    const bands = colourBands(places, active ? filterBar.filter : null);
+    if (bands) return bands;
     return (dominantGroup(places, active ? filterBar.filter : null) ?? dominantGroup(places) ?? groupOf(null)).color;
   };
 

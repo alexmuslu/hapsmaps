@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { GROUPS, groupOf } from "../src/config/groups.js";
-import { categoryIndex, dominantGroup, emptyFilter, isActive, matches, searchCategories } from "../src/scripts/filters.js";
+import { categoryIndex, colourBands, dominantGroup, emptyFilter, isActive, matches, searchCategories } from "../src/scripts/filters.js";
 import { filteredBuildings } from "../src/scripts/highlights.js";
+import { paint } from "../src/scripts/interactions.js";
 
 const place = (group, category = "restaurant", extra = {}) => ({ group, category, ...extra });
 const pin = (properties, point) => ({ type: "Feature", geometry: { type: "Point", coordinates: point }, properties });
@@ -99,5 +100,55 @@ describe("filteredBuildings", () => {
     filter.groups.add("bars");
     const outside = [pin(place("bars", "pub"), [174.76509, -36.84802])];
     expect(filteredBuildings([bar], outside, filter)).toHaveLength(1);
+  });
+});
+
+describe("detailed categories", () => {
+  it("searches and filters by the detailed category, so sushi is found", () => {
+    const sushi = pin({ group: "restaurants", category: "restaurant", detailed_category: "sushi_restaurant" }, [0, 0]);
+    const index = categoryIndex([sushi]);
+    expect(searchCategories(index, "sushi").map((entry) => entry.key)).toEqual(["sushi_restaurant"]);
+    const filter = emptyFilter();
+    filter.categories.add("sushi_restaurant");
+    expect(matches(sushi.properties, filter)).toBe(true);
+  });
+});
+
+describe("colourBands", () => {
+  const mixed = (count) =>
+    Array.from({ length: count }, (_, i) => place(i % 3 === 0 ? "cafes" : "work_services", `category_${i}`));
+
+  it("stays one colour for ten categories or fewer", () => {
+    expect(colourBands(mixed(10))).toBeNull();
+  });
+
+  it("splits a building with more than ten categories into bands, biggest group first", () => {
+    const bands = colourBands(mixed(11));
+    expect(bands.map((band) => band.color)).toEqual(["#338ced", "#ee8a1f"]);
+    expect(bands.reduce((sum, band) => sum + band.share, 0)).toBeCloseTo(1);
+  });
+
+  it("needs at least two groups to be colourful", () => {
+    const sameGroup = Array.from({ length: 11 }, (_, i) => place("cafes", `category_${i}`));
+    expect(colourBands(sameGroup)).toBeNull();
+  });
+});
+
+describe("paint", () => {
+  const feature = () => ({ type: "Feature", geometry: {}, properties: { render_min_height: 10, render_height: 110 } });
+
+  it("colours a whole building with one colour", () => {
+    expect(paint(feature(), "#e5484d")[0].properties.color).toBe("#e5484d");
+  });
+
+  it("stacks colour bands from the base to the roof without overlapping walls", () => {
+    const bands = paint(feature(), [
+      { color: "#338ced", share: 0.75 },
+      { color: "#ee8a1f", share: 0.25 },
+    ]);
+    expect(bands.map((band) => band.properties)).toEqual([
+      { render_min_height: 10, render_height: 84.6, color: "#338ced" },
+      { render_min_height: 85, render_height: 110, color: "#ee8a1f" },
+    ]);
   });
 });
