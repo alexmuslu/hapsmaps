@@ -79,7 +79,7 @@ export function bindInteractions(map, { buildings }, { onSelect = () => {}, onCl
     const bodies = parts.length > 0 ? fillersUnder(fillers.current(), parts) : [];
     const shapes = [
       ...parts,
-      ...bodies.map((filler) => ({ polygon: filler.geometry.coordinates, properties: { render_height: filler.properties.render_height } })),
+      ...bodies.map((filler) => ({ polygon: filler.geometry.coordinates, properties: { render_height: filler.properties.render_height, render_min_height: filler.properties.render_min_height ?? 0 } })),
     ];
     const signature = `${JSON.stringify(colour)}|${shapes.map((shape) => JSON.stringify(shape.polygon)).sort().join("|")}`;
     if (signature === drawn) return;

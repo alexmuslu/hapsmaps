@@ -22,8 +22,17 @@ describe("fillerFeatures", () => {
     const spire = feature(3, square(4, 4, 2), { render_height: 70, render_min_height: 65 });
     const fillers = fillerFeatures([outline, crown, spire]);
     expect(fillers).toHaveLength(1);
-    expect(fillers[0].properties.render_height).toBe(62);
+    expect(fillers[0].properties).toEqual({ render_height: 62, render_min_height: 0 });
     expect(fillers[0].geometry.coordinates).toEqual([square(0, 0, 10)]);
+  });
+
+  it("fills the gap between a low podium and a crown floating above it", () => {
+    const outline = feature(1, square(0, 0, 10), { render_height: 97, hide_3d: true });
+    const podium = feature(2, square(-5, -5, 20), { render_height: 22 });
+    const crown = feature(3, square(1, 1, 6), { render_height: 111, render_min_height: 97 });
+    const fillers = fillerFeatures([outline, podium, crown]);
+    expect(fillers).toHaveLength(1);
+    expect(fillers[0].properties).toEqual({ render_height: 97, render_min_height: 22 });
   });
 
   it("adds nothing when a part already stands on the ground", () => {
@@ -67,10 +76,10 @@ describe("partInside", () => {
 });
 
 describe("fillerLayer", () => {
-  it("extrudes from the ground in the building colour", () => {
+  it("extrudes from the top of the covered part in the building colour", () => {
     const layer = fillerLayer(mapConfig.buildings);
     expect(layer.source).toBe("building-fillers");
-    expect(layer.paint["fill-extrusion-base"]).toBe(0);
+    expect(layer.paint["fill-extrusion-base"]).toEqual(["get", "render_min_height"]);
     expect(layer.paint["fill-extrusion-color"]).toBe(mapConfig.buildings.color);
   });
 });
