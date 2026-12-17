@@ -3,15 +3,15 @@ name: Test and deploy
 on:
   push:
     branches: ["v*", "main"]
+    tags: ["v[0-9]+.[0-9]+.[0-9]+.0"]
   pull_request:
     branches: [main]
-  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: deploy-${{ github.ref }}
+  group: deploy-${{ github.ref_name == 'main' && 'prod' || github.ref_type == 'tag' && 'dev' || github.ref }}
   cancel-in-progress: false
 
 env:
@@ -53,7 +53,7 @@ jobs:
 
   deploy:
     needs: test
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag')
     runs-on: ubuntu-24.04
     environment:
       name: ${{ github.ref_name == 'main' && 'prod' || 'dev' }}

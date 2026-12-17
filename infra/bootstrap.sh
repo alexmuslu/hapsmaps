@@ -94,8 +94,11 @@ github_phase() {
   done
 
   step "branch policies"
-  gh api "repos/$REPO/environments/dev/deployment-branch-policies" --jq '.branch_policies[].name' | grep -qxF 'v*' \
-    || gh api -X POST "repos/$REPO/environments/dev/deployment-branch-policies" -f name='v*' -f type=branch --silent || fail "dev branch policy"
+  gh api "repos/$REPO/environments/dev/deployment-branch-policies" --jq '.branch_policies[] | select(.type == "tag") | .name' | grep -qxF 'v*.*.*.0' \
+    || gh api -X POST "repos/$REPO/environments/dev/deployment-branch-policies" -f name='v*.*.*.0' -f type=tag --silent || fail "dev tag policy"
+  for id in $(gh api "repos/$REPO/environments/dev/deployment-branch-policies" --jq '.branch_policies[] | select(.type == "branch") | .id'); do
+    gh api -X DELETE "repos/$REPO/environments/dev/deployment-branch-policies/$id" --silent || fail "dev branch policy cleanup"
+  done
   gh api "repos/$REPO/environments/prod/deployment-branch-policies" --jq '.branch_policies[].name' | grep -qxF 'main' \
     || gh api -X POST "repos/$REPO/environments/prod/deployment-branch-policies" -f name=main -f type=branch --silent || fail "prod branch policy"
 
