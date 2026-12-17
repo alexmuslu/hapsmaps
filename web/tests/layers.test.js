@@ -151,6 +151,15 @@ describe("selectBuilding", () => {
     expect(fromPodium.footprints).toEqual([[square(0, 0, 10)]]);
   });
 
+  it("keeps a different building's outline that shares the same id out", () => {
+    const outlines = feature(100, [square(0, 0, 4), square(20, 0, 4)], { hide_3d: true });
+    const tower = feature(10, [square(1, 1, 2)], { render_height: 56 });
+    const farAway = feature(11, [square(21, 1, 2)], { render_height: 60 });
+    const result = selectBuilding([outlines, tower, farAway], tower, [2, 2]);
+    expect(ids(result)).toEqual([10]);
+    expect(result.footprints).toEqual([[square(0, 0, 4)]]);
+  });
+
   it("adds roof parts and towers standing inside a building without an outline", () => {
     const body = feature(20, [square(0, 0, 4)], { render_height: 30 });
     const roof = feature(21, [square(1, 1, 1)], { render_height: 34, render_min_height: 30 });

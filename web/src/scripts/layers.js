@@ -164,6 +164,24 @@ function samePiece(a, b) {
   return a.id === b.id && polygonsOverlap(a.polygon, b.polygon, polygonContains);
 }
 
+function grow(start, candidates, joins) {
+  const group = [...start];
+  const seen = new Set(group.map((piece) => key(piece.polygon)));
+  let added = true;
+  while (added) {
+    added = false;
+    for (const candidate of candidates) {
+      if (seen.has(key(candidate.polygon))) continue;
+      if (group.some((member) => joins(candidate, member))) {
+        seen.add(key(candidate.polygon));
+        group.push(candidate);
+        added = true;
+      }
+    }
+  }
+  return group;
+}
+
 export function interiorPoint(polygon) {
   const ring = polygon[0];
   const middle = centroid(ring);
@@ -187,7 +205,7 @@ export function selectBuilding(features, seed, point, view = {}) {
 
   const outline = all.find((piece) => piece.hidden && polygonContains(piece.polygon, centroid(first[0])));
   if (outline) {
-    const outlines = all.filter((piece) => piece.hidden && piece.id === outline.id);
+    const outlines = grow([outline], all.filter((piece) => piece.hidden), samePiece);
     const inside = (piece) => outlines.some((o) => polygonContains(o.polygon, centroid(piece.polygon[0])));
     const parts = visible.filter(inside);
     return {
@@ -197,28 +215,16 @@ export function selectBuilding(features, seed, point, view = {}) {
     };
   }
 
-  const selected = [start];
-  const seen = new Set([key(first)]);
-  let added = true;
-  while (added) {
-    added = false;
-    for (const candidate of visible) {
-      if (seen.has(key(candidate.polygon))) continue;
-      const joins = selected.some(
-        (part) =>
-          samePiece(candidate, part) ||
-          restsOn(candidate, part) ||
-          restsOn(part, candidate) ||
-          containedIn(candidate.polygon, part.polygon) ||
-          containedIn(part.polygon, candidate.polygon),
-      );
-      if (joins) {
-        seen.add(key(candidate.polygon));
-        selected.push(candidate);
-        added = true;
-      }
-    }
-  }
+  const selected = grow(
+    [start],
+    visible,
+    (candidate, part) =>
+      samePiece(candidate, part) ||
+      restsOn(candidate, part) ||
+      restsOn(part, candidate) ||
+      containedIn(candidate.polygon, part.polygon) ||
+      containedIn(part.polygon, candidate.polygon),
+  );
   return { parts: selected, footprints: selected.map((part) => part.polygon), anchor };
 }
 
