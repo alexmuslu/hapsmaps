@@ -1,5 +1,28 @@
 import { groupOf } from "../config/groups.js";
 import { placeView } from "./places.js";
+import { shareData, sharePlace } from "./share.js";
+
+const SHARE_ICON =
+  '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M8 10H6.5A1.5 1.5 0 0 0 5 11.5v8A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-8a1.5 1.5 0 0 0-1.5-1.5H16"/></svg>';
+
+function shareButton(place) {
+  const button = element("button", "place-share");
+  button.type = "button";
+  button.title = "Share";
+  button.setAttribute("aria-label", `Share ${place.name}`);
+  button.innerHTML = SHARE_ICON;
+  button.addEventListener("click", async () => {
+    const result = await sharePlace(shareData(place, location.origin));
+    if (result !== "copied") return;
+    button.classList.add("is-copied");
+    button.title = "Link copied";
+    setTimeout(() => {
+      button.classList.remove("is-copied");
+      button.title = "Share";
+    }, 1500);
+  });
+  return button;
+}
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -17,7 +40,7 @@ function placeItem(place, onPick) {
   if (place.slug) {
     item.tabIndex = 0;
     item.addEventListener("click", (event) => {
-      if (!event.target.closest("a")) onPick(place);
+      if (!event.target.closest("a, button")) onPick(place);
     });
     item.addEventListener("keydown", (event) => {
       if (event.key === "Enter" && event.target === item) onPick(place);
@@ -45,6 +68,7 @@ function placeItem(place, onPick) {
     link.rel = "noopener noreferrer";
     actions.append(link);
   }
+  if (place.slug) actions.append(shareButton(place));
   if (actions.childElementCount) item.append(actions);
   return item;
 }

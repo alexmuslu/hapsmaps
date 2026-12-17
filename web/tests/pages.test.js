@@ -12,7 +12,11 @@ const feature = (properties, point = [174.765, -36.848]) => ({
 describe("pageMeta", () => {
   it("builds a title and description for search and link previews", () => {
     const meta = pageMeta({ name: "Frida Bar", category: "bar", address: "1 Queen St", city: "Auckland" });
-    expect(meta.title).toBe("Frida Bar · Bar · Haps Maps");
+    expect(meta.title).toBe("Haps · Frida Bar");
+    expect(meta.shareTitle).toBe("Frida Bar · Haps");
+    const subway = pageMeta({ name: "Subway", category: "casual_eatery", location: "Victoria Street" });
+    expect(subway.title).toBe("Haps · Subway Victoria Street");
+    expect(subway.shareTitle).toBe("Subway Victoria Street · Haps");
     expect(meta.description).toBe("Frida Bar, bar at 1 Queen St, Auckland. See it on Haps Maps, the 3D map of Auckland businesses.");
   });
 
@@ -33,7 +37,8 @@ describe("businessPaths", () => {
     expect(paths).toHaveLength(1);
     expect(paths[0].params).toEqual({ slug: "frida-bar" });
     expect(paths[0].props.point).toEqual([174.1, -36.1]);
-    expect(paths[0].props.title).toBe("Frida Bar · Bar · Haps Maps");
+    expect(paths[0].props.title).toBe("Haps · Frida Bar");
+    expect(paths[0].props.shareTitle).toBe("Frida Bar · Haps");
   });
 });
 

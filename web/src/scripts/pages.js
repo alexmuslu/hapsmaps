@@ -1,6 +1,7 @@
 import { formatCategory } from "./places.js";
 
 export const SITE_NAME = "Haps Maps";
+export const SHORT_NAME = "Haps";
 export const SLOGAN = "Don't miss anymore.";
 export const HOME_TITLE = `${SITE_NAME} · ${SLOGAN}`;
 export const HOME_DESCRIPTION = "Explore Auckland businesses on a 3D map.";
@@ -8,8 +9,10 @@ export const HOME_DESCRIPTION = "Explore Auckland businesses on a 3D map.";
 export function pageMeta(place) {
   const category = formatCategory(place.category) || "Business";
   const where = place.address ? ` at ${place.address}` : "";
+  const label = [place.name, place.location].filter(Boolean).join(" ");
   return {
-    title: `${place.name} · ${category} · ${SITE_NAME}`,
+    title: `${SHORT_NAME} · ${label}`,
+    shareTitle: `${label} · ${SHORT_NAME}`,
     description: `${place.name}, ${category.toLowerCase()}${where}, ${place.city ?? "Auckland"}. See it on ${SITE_NAME}, the 3D map of Auckland businesses.`,
   };
 }
