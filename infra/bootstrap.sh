@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 REPO="alexmuslu/hapsmaps"
+OIDC_SUBJECT="repo:alexmuslu@114982817/hapsmaps@1499540296"
 LOCATION="newzealandnorth"
 RG="rg-hapsmaps-tfstate"
 ACCOUNT="sthapsmapstfstate"
@@ -61,11 +62,13 @@ azure_phase() {
   step "federated credentials dev, prod"
   for env in dev prod; do
     name="github-$env"
-    found=$(az ad app federated-credential list --id "$APP_ID" --query "[?name=='$name'].name" -o tsv) || fail "credential lookup"
-    if [ "$found" != "$name" ]; then
-      az ad app federated-credential create --id "$APP_ID" -o none --parameters \
-        "{\"name\":\"$name\",\"issuer\":\"https://token.actions.githubusercontent.com\",\"subject\":\"repo:$REPO:environment:$env\",\"audiences\":[\"api://AzureADTokenExchange\"]}" \
-        || fail "federated credential $env"
+    subject="$OIDC_SUBJECT:environment:$env"
+    params="{\"name\":\"$name\",\"issuer\":\"https://token.actions.githubusercontent.com\",\"subject\":\"$subject\",\"audiences\":[\"api://AzureADTokenExchange\"]}"
+    current=$(az ad app federated-credential list --id "$APP_ID" --query "[?name=='$name'].subject" -o tsv) || fail "credential lookup"
+    if [ -z "$current" ]; then
+      az ad app federated-credential create --id "$APP_ID" -o none --parameters "$params" || fail "federated credential $env"
+    elif [ "$current" != "$subject" ]; then
+      az ad app federated-credential update --id "$APP_ID" --federated-credential-id "$name" --parameters "$params" || fail "federated credential update $env"
     fi
   done
 
