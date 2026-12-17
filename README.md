@@ -98,6 +98,7 @@ repository (`data/`, `web/public/data/`).
   release is removed; slugs can change when it does.
 - The Cloudflare API token used by CI expires every year and is rotated in
   GitHub Secrets (`CLOUDFLARE_API_TOKEN`).
+- Cloudflare Web Analytics (cookieless, no consent banner) is enabled once in the Cloudflare dashboard with automatic setup for `haps.co.nz`; it is not managed by Terraform so the CI token does not need account settings permissions.
 - `infra/bootstrap.sh` creates the Terraform state storage, the GitHub OIDC
   identity and the GitHub environments. It is safe to run again.
 
