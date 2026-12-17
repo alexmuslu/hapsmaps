@@ -6,6 +6,7 @@ import duckdb
 
 from hapsmaps.overture import ROOT, load_region
 from hapsmaps.review import find_parquet
+from hapsmaps.slugs import assign_slugs
 
 PINS_DIR = ROOT / "data" / "pins"
 FALLBACK_CATEGORY = "other"
@@ -19,6 +20,7 @@ def pins_query(path, min_confidence):
             coalesce(basic_category, '{FALLBACK_CATEGORY}') AS category,
             category AS detailed_category,
             address,
+            locality AS city,
             websites,
             socials,
             phones,
@@ -51,6 +53,13 @@ def to_geojson(rows, columns, metadata):
     return {"type": "FeatureCollection", "metadata": metadata, "features": features}
 
 
+def add_slugs(features):
+    places = [feature["properties"] for feature in features]
+    slugs = assign_slugs(places, categories={place["category"] for place in places})
+    for place in places:
+        place["slug"] = slugs[place["id"]]
+
+
 def release_from_path(path, region_key):
     return Path(path).stem.removeprefix(f"{region_key}_")
 
@@ -67,6 +76,7 @@ def build_pins(region_key, parquet_path, min_confidence, output_path):
     }
     output_path.parent.mkdir(parents=True, exist_ok=True)
     geojson = to_geojson(rows, relation.columns, metadata)
+    add_slugs(geojson["features"])
     output_path.write_text(json.dumps(geojson, ensure_ascii=False, separators=(",", ":")))
     return metadata
 

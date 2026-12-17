@@ -12,11 +12,11 @@ def extract(tmp_path):
     duckdb.connect().sql(f"""
         COPY (
             SELECT * FROM (VALUES
-                ('a', 'Cafe A', 'cafe', 'coffee_shop', 0.95, NULL, '1 Queen Street', ['https://a.nz'], []::VARCHAR[], ['+641'], NULL, 174.7651234567, -36.8481234567),
-                ('b', 'Mystery B', NULL, NULL, 0.72, NULL, NULL, []::VARCHAR[], []::VARCHAR[], []::VARCHAR[], NULL, 174.766, -36.849),
-                ('c', 'Office C', 'professional_service', 'accountant', 0.41, NULL, '3 High Street', []::VARCHAR[], []::VARCHAR[], []::VARCHAR[], NULL, 174.767, -36.850),
-                ('d', 'Closed D', 'bar', 'pub', 0.9, 'permanently_closed', NULL, []::VARCHAR[], []::VARCHAR[], []::VARCHAR[], NULL, 174.768, -36.851)
-            ) AS t(id, name, basic_category, category, confidence, operating_status, address, websites, socials, phones, brand, lon, lat)
+                ('a', 'Cafe A', 'cafe', 'coffee_shop', 0.95, NULL, '1 Queen Street', 'Auckland', ['https://a.nz'], []::VARCHAR[], ['+641'], NULL, 174.7651234567, -36.8481234567),
+                ('b', 'Mystery B', NULL, NULL, 0.72, NULL, NULL, NULL, []::VARCHAR[], []::VARCHAR[], []::VARCHAR[], NULL, 174.766, -36.849),
+                ('c', 'Office C', 'professional_service', 'accountant', 0.41, NULL, '3 High Street', 'Auckland', []::VARCHAR[], []::VARCHAR[], []::VARCHAR[], NULL, 174.767, -36.850),
+                ('d', 'Closed D', 'bar', 'pub', 0.9, 'permanently_closed', NULL, NULL, []::VARCHAR[], []::VARCHAR[], []::VARCHAR[], NULL, 174.768, -36.851)
+            ) AS t(id, name, basic_category, category, confidence, operating_status, address, locality, websites, socials, phones, brand, lon, lat)
         ) TO '{path}' (FORMAT parquet)
     """)
     return path
@@ -72,3 +72,11 @@ def test_to_geojson_builds_point_features():
     assert result["type"] == "FeatureCollection"
     assert feature["geometry"] == {"type": "Point", "coordinates": [174.765, -36.848]}
     assert feature["properties"] == {"id": "p1", "name": "Cafe"}
+
+
+def test_every_pin_gets_a_slug_and_city(pins):
+    _, geojson = pins
+    properties = [f["properties"] for f in geojson["features"]]
+    assert [p["slug"] for p in properties] == ["cafe-a-cafe", "mystery-b-other"]
+    assert properties[0]["city"] == "Auckland"
+    assert "city" not in properties[1]
