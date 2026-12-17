@@ -71,9 +71,9 @@ describe("buildingLayer", () => {
 describe("selectedBuildingLayer", () => {
   const layer = selectedBuildingLayer(mapConfig.buildings);
 
-  it("extrudes the selected footprint in blue from its own GeoJSON source", () => {
+  it("extrudes the selected footprint in its group colour from its own GeoJSON source", () => {
     expect(layer.source).toBe("selected-building");
-    expect(layer.paint["fill-extrusion-color"]).toBe(mapConfig.buildings.selectedColor);
+    expect(layer.paint["fill-extrusion-color"]).toEqual(["coalesce", ["get", "color"], mapConfig.buildings.selectedColor]);
     expect(layer.paint["fill-extrusion-height"]).toEqual(["+", ["coalesce", ["get", "render_height"], 0], 0.4]);
   });
 

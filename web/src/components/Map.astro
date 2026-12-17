@@ -4,6 +4,14 @@ const { slug = "", point = [] } = Astro.props;
 
 <div id="map" role="application" aria-label="Map of Auckland businesses" data-slug={slug} data-point={point.join(",")}></div>
 
+<div class="filters" data-filters>
+  <div class="chips" data-chips role="toolbar" aria-label="Filter by category"></div>
+  <div class="search">
+    <input type="search" placeholder="Search categories" aria-label="Search categories" data-search />
+    <ul class="search-results" data-results hidden></ul>
+  </div>
+</div>
+
 <aside id="place-dialog" class="dialog" role="dialog" aria-labelledby="place-dialog-title" hidden>
   <header class="dialog-header">
     <h2 id="place-dialog-title" data-title></h2>
@@ -15,7 +23,11 @@ const { slug = "", point = [] } = Astro.props;
 
 <script>
   import { mapConfig } from "../config/map.js";
+  import { groupOf } from "../config/groups.js";
   import { createDialog } from "../scripts/dialog.js";
+  import { createFilterBar } from "../scripts/filterbar.js";
+  import { categoryIndex, dominantGroup, isActive } from "../scripts/filters.js";
+  import { filteredBuildings } from "../scripts/highlights.js";
   import { createMap } from "../scripts/map.js";
   import { HOME_TITLE, pageMeta, slugFromPath } from "../scripts/pages.js";
   import { placesInBuilding, selectionCenter } from "../scripts/places.js";
@@ -32,6 +44,22 @@ const { slug = "", point = [] } = Astro.props;
 
   let selection;
   let pendingSlug = null;
+  let categories = [];
+  placesRequest.then((features) => {
+    categories = categoryIndex(features);
+  });
+
+  const filterBar = createFilterBar(document.querySelector("[data-filters]"), {
+    categories: () => categories,
+    onChange: () => paintFiltered(),
+  });
+
+  const buildingColour = (places, target) => {
+    const picked = target && places.find((place) => place.slug === target || place.aliases?.includes(target));
+    if (picked) return groupOf(picked).color;
+    const active = isActive(filterBar.filter);
+    return (dominantGroup(places, active ? filterBar.filter : null) ?? dominantGroup(places) ?? groupOf(null)).color;
+  };
 
   const setUrl = (slug, title) => {
     const path = slug ? `/${slug}` : "/";
@@ -43,6 +71,7 @@ const { slug = "", point = [] } = Astro.props;
     onClose: () => selection?.clear(),
     onPick: (place) => {
       dialog.highlight(place.slug);
+      selection?.setColour(groupOf(place).color);
       setUrl(place.slug, pageMeta(place).title);
     },
   });
@@ -58,6 +87,7 @@ const { slug = "", point = [] } = Astro.props;
         if (feature) places.unshift(feature.properties);
       }
       if (!target) setUrl(null, HOME_TITLE);
+      selection?.setColour(buildingColour(places, target));
       dialog.show(places, target);
       map.easeTo({
         center: selectionCenter(polygons),
@@ -70,6 +100,21 @@ const { slug = "", point = [] } = Astro.props;
       dialog.hide();
       setUrl(null, HOME_TITLE);
     },
+  });
+
+  let filteredSignature = "";
+  const paintFiltered = async () => {
+    const places = await placesRequest;
+    const features = isActive(filterBar.filter)
+      ? filteredBuildings(map.querySourceFeatures(mapConfig.buildings.source, { sourceLayer: mapConfig.buildings.sourceLayer }), places, filterBar.filter)
+      : [];
+    const signature = features.map((feature) => `${feature.properties.color}${JSON.stringify(feature.geometry.coordinates[0][0])}`).sort().join("|");
+    if (signature === filteredSignature) return;
+    filteredSignature = signature;
+    map.getSource("filtered-buildings")?.setData({ type: "FeatureCollection", features });
+  };
+  map.on("idle", () => {
+    if (isActive(filterBar.filter)) paintFiltered();
   });
 
   const afterRender = () =>
@@ -111,9 +156,98 @@ const { slug = "", point = [] } = Astro.props;
     inset: 0;
   }
 
+  .filters {
+    position: fixed;
+    top: 12px;
+    left: 12px;
+    right: 56px;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    pointer-events: none;
+  }
+
+  .chips {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    pointer-events: auto;
+  }
+
+  .chips::-webkit-scrollbar {
+    display: none;
+  }
+
+  .filters :global(.chip) {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border: 1px solid #2c2c33;
+    border-radius: 999px;
+    background: rgba(20, 20, 24, 0.94);
+    color: #e8e8ec;
+    font: inherit;
+    font-size: 0.8rem;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .filters :global(.chip[aria-pressed="true"]) {
+    border-color: var(--chip-color);
+    background: color-mix(in srgb, var(--chip-color) 22%, rgba(20, 20, 24, 0.94));
+  }
+
+  .filters :global(.chip-dot) {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--chip-color);
+  }
+
+  .filters :global(.chip-remove) {
+    color: #a8a8b3;
+  }
+
+  .search {
+    position: relative;
+    width: min(280px, 100%);
+    pointer-events: auto;
+  }
+
+  .search input {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 7px 12px;
+    border: 1px solid #2c2c33;
+    border-radius: 999px;
+    background: rgba(20, 20, 24, 0.94);
+    color: #e8e8ec;
+    font: inherit;
+    font-size: 0.85rem;
+  }
+
+  .search-results {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    margin: 6px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .search-results[hidden] {
+    display: none;
+  }
+
   .dialog {
     position: fixed;
-    top: 16px;
+    top: 104px;
     right: 56px;
     bottom: 16px;
     width: min(380px, calc(100vw - 32px));
@@ -198,9 +332,18 @@ const { slug = "", point = [] } = Astro.props;
   }
 
   .dialog-list :global(.place-category) {
+    display: flex;
+    align-items: center;
+    gap: 6px;
     margin: 0;
-    color: #1e90ff;
+    color: #a8a8b3;
     font-size: 0.8rem;
+  }
+
+  .dialog-list :global(.place-dot) {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
   }
 
   .dialog-list :global(.place-address) {

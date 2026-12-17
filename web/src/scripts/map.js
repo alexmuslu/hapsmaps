@@ -4,7 +4,15 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { mapConfig } from "../config/map.js";
 import { bindFillers, fillerLayer, fillerSource } from "./fillers.js";
 import { bindInteractions } from "./interactions.js";
-import { buildingLayer, emptyImage, labelLayerId, selectedBuildingLayer, selectedBuildingSource } from "./layers.js";
+import {
+  buildingLayer,
+  emptyImage,
+  filteredBuildingLayer,
+  filteredBuildingSource,
+  labelLayerId,
+  selectedBuildingLayer,
+  selectedBuildingSource,
+} from "./layers.js";
 
 setWorkerUrl(workerUrl);
 
@@ -32,6 +40,8 @@ export function createMap(container, config = mapConfig, handlers = {}) {
       map.addLayer(buildingLayer(config.buildings), beforeId);
       map.addSource("building-fillers", fillerSource());
       map.addLayer(fillerLayer(config.buildings), beforeId);
+      map.addSource("filtered-buildings", filteredBuildingSource());
+      map.addLayer(filteredBuildingLayer(config.buildings), beforeId);
       map.addSource("selected-building", selectedBuildingSource());
       map.addLayer(selectedBuildingLayer(config.buildings), beforeId);
       const fillers = bindFillers(map, config.buildings);

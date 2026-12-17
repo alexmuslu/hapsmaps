@@ -12,11 +12,11 @@ def extract(tmp_path):
     duckdb.connect().sql(f"""
         COPY (
             SELECT * FROM (VALUES
-                ('a', 'Cafe A', 'cafe', 'coffee_shop', 0.95, NULL, '1 Queen Street', 'Auckland', ['https://a.nz'], []::VARCHAR[], ['+641'], NULL, 174.7651234567, -36.8481234567),
-                ('b', 'Mystery B', NULL, NULL, 0.72, NULL, NULL, NULL, []::VARCHAR[], []::VARCHAR[], []::VARCHAR[], NULL, 174.766, -36.849),
-                ('c', 'Office C', 'professional_service', 'accountant', 0.41, NULL, '3 High Street', 'Auckland', []::VARCHAR[], []::VARCHAR[], []::VARCHAR[], NULL, 174.767, -36.850),
-                ('d', 'Closed D', 'bar', 'pub', 0.9, 'permanently_closed', NULL, NULL, []::VARCHAR[], []::VARCHAR[], []::VARCHAR[], NULL, 174.768, -36.851)
-            ) AS t(id, name, basic_category, category, confidence, operating_status, address, locality, websites, socials, phones, brand, lon, lat)
+                ('a', 'Cafe A', 'cafe', 'coffee_shop', ['food_and_drink', 'non_alcoholic_beverage_venue'], 0.95, NULL, '1 Queen Street', 'Auckland', ['https://a.nz'], []::VARCHAR[], ['+641'], NULL, 174.7651234567, -36.8481234567),
+                ('b', 'Mystery B', NULL, NULL, NULL::VARCHAR[], 0.72, NULL, NULL, NULL, []::VARCHAR[], []::VARCHAR[], []::VARCHAR[], NULL, 174.766, -36.849),
+                ('c', 'Office C', 'professional_service', 'accountant', ['services_and_business'], 0.41, NULL, '3 High Street', 'Auckland', []::VARCHAR[], []::VARCHAR[], []::VARCHAR[], NULL, 174.767, -36.850),
+                ('d', 'Closed D', 'bar', 'pub', ['food_and_drink', 'alcoholic_beverage_venue'], 0.9, 'permanently_closed', NULL, NULL, []::VARCHAR[], []::VARCHAR[], []::VARCHAR[], NULL, 174.768, -36.851)
+            ) AS t(id, name, basic_category, category, category_hierarchy, confidence, operating_status, address, locality, websites, socials, phones, brand, lon, lat)
         ) TO '{path}' (FORMAT parquet)
     """)
     return path
@@ -80,3 +80,10 @@ def test_every_pin_gets_a_slug_and_city(pins):
     assert [p["slug"] for p in properties] == ["cafe-a-cafe", "mystery-b-other"]
     assert properties[0]["city"] == "Auckland"
     assert "city" not in properties[1]
+
+
+def test_every_pin_gets_a_group_without_the_raw_hierarchy(pins):
+    _, geojson = pins
+    properties = [f["properties"] for f in geojson["features"]]
+    assert [p["group"] for p in properties] == ["cafes", "other"]
+    assert all("hierarchy" not in p for p in properties)

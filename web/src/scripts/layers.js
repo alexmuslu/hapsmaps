@@ -36,10 +36,29 @@ export function selectedBuildingLayer({ selectedColor, minZoom }) {
     source: "selected-building",
     minzoom: minZoom,
     paint: {
-      "fill-extrusion-color": selectedColor,
+      "fill-extrusion-color": ["coalesce", ["get", "color"], selectedColor],
       "fill-extrusion-height": ["+", HEIGHT, 0.4],
       "fill-extrusion-base": BASE,
       "fill-extrusion-opacity": 0.95,
+    },
+  };
+}
+
+export function filteredBuildingSource() {
+  return { type: "geojson", data: { type: "FeatureCollection", features: [] } };
+}
+
+export function filteredBuildingLayer({ minZoom }) {
+  return {
+    id: "buildings-filtered",
+    type: "fill-extrusion",
+    source: "filtered-buildings",
+    minzoom: minZoom,
+    paint: {
+      "fill-extrusion-color": ["get", "color"],
+      "fill-extrusion-height": ["+", HEIGHT, 0.2],
+      "fill-extrusion-base": BASE,
+      "fill-extrusion-opacity": 0.85,
     },
   };
 }

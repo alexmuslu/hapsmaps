@@ -4,6 +4,7 @@ from pathlib import Path
 
 import duckdb
 
+from hapsmaps.groups import group_of
 from hapsmaps.overture import ROOT, load_region
 from hapsmaps.review import find_parquet
 from hapsmaps.slugs import assign_slugs
@@ -19,6 +20,7 @@ def pins_query(path, min_confidence):
             name,
             coalesce(basic_category, '{FALLBACK_CATEGORY}') AS category,
             category AS detailed_category,
+            category_hierarchy AS hierarchy,
             address,
             locality AS city,
             websites,
@@ -53,6 +55,12 @@ def to_geojson(rows, columns, metadata):
     return {"type": "FeatureCollection", "metadata": metadata, "features": features}
 
 
+def add_groups(features):
+    for feature in features:
+        properties = feature["properties"]
+        properties["group"] = group_of(properties.pop("hierarchy", None))
+
+
 def add_slugs(features):
     places = [feature["properties"] for feature in features]
     slugs = assign_slugs(places, categories={place["category"] for place in places})
@@ -76,6 +84,7 @@ def build_pins(region_key, parquet_path, min_confidence, output_path):
     }
     output_path.parent.mkdir(parents=True, exist_ok=True)
     geojson = to_geojson(rows, relation.columns, metadata)
+    add_groups(geojson["features"])
     add_slugs(geojson["features"])
     output_path.write_text(json.dumps(geojson, ensure_ascii=False, separators=(",", ":")))
     return metadata

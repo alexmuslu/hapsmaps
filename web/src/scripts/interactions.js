@@ -40,21 +40,32 @@ export function bindInteractions(map, { buildings }, { onSelect = () => {}, onCl
   const firstAt = (point, layer) => map.queryRenderedFeatures(point, { layers: [layer] })[0];
   let drawn = "";
   let anchors = [];
+  let colour = null;
+  let lastParts = [];
 
   const draw = (parts) => {
     anchors = anchorsOf(parts);
+    lastParts = parts;
     const bodies = parts.length > 0 ? fillersUnder(fillers.current(), parts) : [];
     const shapes = [
       ...parts,
       ...bodies.map((filler) => ({ polygon: filler.geometry.coordinates, properties: { render_height: filler.properties.render_height } })),
     ];
-    const signature = shapes.map((shape) => JSON.stringify(shape.polygon)).sort().join("|");
+    const signature = `${colour}|${shapes.map((shape) => JSON.stringify(shape.polygon)).sort().join("|")}`;
     if (signature === drawn) return;
     drawn = signature;
-    map.getSource("selected-building").setData({ type: "FeatureCollection", features: shapes.map((shape) => highlightFeature(shape)) });
+    const features = shapes.map((shape) => highlightFeature(shape));
+    if (colour) for (const feature of features) feature.properties.color = colour;
+    map.getSource("selected-building").setData({ type: "FeatureCollection", features });
+  };
+
+  const setColour = (value) => {
+    colour = value;
+    draw(lastParts);
   };
 
   const clear = () => {
+    colour = null;
     draw([]);
     onClear();
   };
@@ -127,5 +138,5 @@ export function bindInteractions(map, { buildings }, { onSelect = () => {}, onCl
     });
   }
 
-  return { clear, selectAt };
+  return { clear, selectAt, setColour };
 }

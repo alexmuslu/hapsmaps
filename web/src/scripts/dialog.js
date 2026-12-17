@@ -1,3 +1,4 @@
+import { groupOf } from "../config/groups.js";
 import { placeView } from "./places.js";
 
 function element(tag, className, text) {
@@ -23,7 +24,13 @@ function placeItem(place, onPick) {
     });
   }
   item.append(element("h3", "place-name", view.name));
-  if (view.category) item.append(element("p", "place-category", view.category));
+  if (view.category) {
+    const category = element("p", "place-category", view.category);
+    const dot = element("span", "place-dot");
+    dot.style.background = groupOf(place).color;
+    category.prepend(dot);
+    item.append(category);
+  }
   if (view.address) item.append(element("p", "place-address", view.address));
   const actions = element("p", "place-links");
   for (const phone of view.phones) {
