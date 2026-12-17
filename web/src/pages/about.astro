@@ -11,7 +11,7 @@ const collections = existsSync(directory)
       .map((name) => JSON.parse(readFileSync(join(directory, name), "utf8")))
   : [];
 const facts = datasetFacts(collections);
-const notice = changesNotice(facts, new Date().toISOString().slice(0, 10));
+const notice = changesNotice(facts, new Intl.DateTimeFormat("en-CA", { timeZone: "Pacific/Auckland" }).format(new Date()));
 ---
 
 <!doctype html>
@@ -23,33 +23,14 @@ const notice = changesNotice(facts, new Date().toISOString().slice(0, 10));
     <main>
       <p class="back"><a href="/">&larr; Back to the map</a></p>
       <h1>About Haps</h1>
-      <p>
-        Haps is an interactive 3D map of Auckland CBD businesses. It is a non-commercial, source-available project.
-        The code is on <a href="https://github.com/alexmuslu/hapsmaps">GitHub</a> under the
-        <a href="https://github.com/alexmuslu/hapsmaps/blob/main/LICENSE">PolyForm Noncommercial License 1.0.0</a>.
-      </p>
+      <p>Haps is an interactive 3D map of Auckland CBD businesses. It is a non-commercial, source-available project. The code is on <a href="https://github.com/alexmuslu/hapsmaps">GitHub</a> under the <a href="https://github.com/alexmuslu/hapsmaps/blob/main/LICENSE">PolyForm Noncommercial License 1.0.0</a>.</p>
 
       <h2>Map</h2>
-      <p>
-        Map tiles by <a href="https://openfreemap.org">OpenFreeMap</a> &copy;
-        <a href="https://openmaptiles.org">OpenMapTiles</a>. Map data &copy;
-        <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, available under the Open
-        Database License. Rendered with <a href="https://maplibre.org">MapLibre GL JS</a>.
-      </p>
+      <p>Map tiles by <a href="https://openfreemap.org">OpenFreeMap</a> &copy; <a href="https://openmaptiles.org">OpenMapTiles</a>. Map data &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, available under the Open Database License. Rendered with <a href="https://maplibre.org">MapLibre GL JS</a>.</p>
 
       <h2>Places</h2>
-      <p>
-        Business data &copy; <a href="https://overturemaps.org">Overture Maps Foundation</a>, Places theme. Each place
-        carries the license of its source: <a href="https://cdla.dev/permissive-2-0/">CDLA Permissive 2.0</a>,
-        <a href="/licenses/apache-2.0.txt">Apache License 2.0</a> or CC0 1.0. See the
-        <a href="https://docs.overturemaps.org/attribution/#places">Overture attribution page</a>.
-        This site currently shows {facts.places.toLocaleString("en-NZ")} places.
-      </p>
-      <p>
-        Places sourced from Foursquare: {FOURSQUARE_COPYRIGHT} Licensed under the
-        <a href="/licenses/apache-2.0.txt">Apache License, Version 2.0</a>. Foursquare
-        <a href="/licenses/foursquare-notice.txt">NOTICE</a>.
-      </p>
+      <p>Business data &copy; <a href="https://overturemaps.org">Overture Maps Foundation</a>, Places theme. Each place carries the license of its source: <a href="https://cdla.dev/permissive-2-0/">CDLA Permissive 2.0</a>, <a href="/licenses/apache-2.0.txt">Apache License 2.0</a> or CC0 1.0. See the <a href="https://docs.overturemaps.org/attribution/#places">Overture attribution page</a>. This site currently shows {facts.places.toLocaleString("en-NZ")} places.</p>
+      <p>Places sourced from Foursquare: {FOURSQUARE_COPYRIGHT} Licensed under the <a href="/licenses/apache-2.0.txt">Apache License, Version 2.0</a>. Foursquare <a href="/licenses/foursquare-notice.txt">NOTICE</a>.</p>
 
       <h2>Changes made to the places data</h2>
       <ul>
@@ -57,10 +38,7 @@ const notice = changesNotice(facts, new Date().toISOString().slice(0, 10));
       </ul>
 
       <h2>Corrections</h2>
-      <p>
-        Business details come from the sources above and can be out of date. To report an error, open an issue on
-        <a href="https://github.com/alexmuslu/hapsmaps/issues">GitHub</a>.
-      </p>
+      <p>Business details come from the sources above and can be out of date. To report an error, open an issue on <a href="https://github.com/alexmuslu/hapsmaps/issues">GitHub</a>.</p>
     </main>
   </body>
 </html>
