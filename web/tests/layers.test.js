@@ -11,7 +11,6 @@ import {
   pickPolygon,
   rayPolygon,
   selectedBuildingLayer,
-  selectedPatternLayer,
   selectedBuildingSource,
   selectBuilding,
 } from "../src/scripts/layers.js";
@@ -76,13 +75,6 @@ describe("selectedBuildingLayer", () => {
     expect(layer.source).toBe("selected-building");
     expect(layer.paint["fill-extrusion-color"]).toEqual(["coalesce", ["get", "color"], mapConfig.buildings.selectedColor]);
     expect(layer.paint["fill-extrusion-height"]).toEqual(["+", ["coalesce", ["get", "render_height"], 0], 0.4]);
-  });
-
-  it("draws colourful buildings with their pattern in a separate layer", () => {
-    const pattern = selectedPatternLayer(mapConfig.buildings);
-    expect(pattern.paint["fill-extrusion-pattern"]).toEqual(["get", "pattern"]);
-    expect(pattern.filter).toEqual(["has", "pattern"]);
-    expect(layer.filter).toEqual(["!", ["has", "pattern"]]);
   });
 
   it("starts with an empty selection", () => {

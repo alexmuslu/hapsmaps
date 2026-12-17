@@ -1,5 +1,5 @@
 import { fillersUnder, partInside } from "./fillers.js";
-import { bandPattern, patternId } from "./patterns.js";
+import { bandSlices } from "./bands.js";
 import { allPolygons, containsPoint, highlightFeature, interiorPoint, selectBuilding } from "./layers.js";
 
 const isHidden = (properties) => properties?.hide_3d === true || properties?.hide_3d === "true";
@@ -34,10 +34,33 @@ export function nearbyPoints([lng, lat]) {
   return [[lng, lat], ...around];
 }
 
-export function paint(feature, colour) {
-  if (Array.isArray(colour)) feature.properties.pattern = patternId(colour);
-  else if (colour) feature.properties.color = colour;
-  return feature;
+const SLICE_GAP = 0.4;
+
+export function paint(feature, colour, range = null) {
+  if (!Array.isArray(colour)) {
+    if (colour) feature.properties.color = colour;
+    return [feature];
+  }
+  const low = feature.properties.render_min_height;
+  const high = feature.properties.render_height;
+  const slices = bandSlices(colour, range?.min ?? low, range?.max ?? high)
+    .map((slice) => ({ ...slice, min: Math.max(slice.min, low), max: Math.min(slice.max, high) }))
+    .filter((slice) => slice.max > slice.min);
+  return slices.map((slice, index) => ({
+    ...feature,
+    properties: {
+      render_min_height: slice.min,
+      render_height: index === slices.length - 1 ? slice.max : Math.max(slice.min, slice.max - SLICE_GAP),
+      color: slice.color,
+    },
+  }));
+}
+
+export function heightRange(features) {
+  return {
+    min: Math.min(...features.map((feature) => feature.properties.render_min_height)),
+    max: Math.max(...features.map((feature) => feature.properties.render_height)),
+  };
 }
 
 const anchorsOf = (parts) => parts.map((part) => ({ id: part.id, point: interiorPoint(part.polygon) }));
@@ -61,8 +84,9 @@ export function bindInteractions(map, { buildings }, { onSelect = () => {}, onCl
     const signature = `${JSON.stringify(colour)}|${shapes.map((shape) => JSON.stringify(shape.polygon)).sort().join("|")}`;
     if (signature === drawn) return;
     drawn = signature;
-    if (Array.isArray(colour) && !map.hasImage(patternId(colour))) map.addImage(patternId(colour), bandPattern(colour), { pixelRatio: 2 });
-    const features = shapes.map((shape) => paint(highlightFeature(shape), colour));
+    const outlines = shapes.map((shape) => highlightFeature(shape));
+    const range = outlines.length > 0 ? heightRange(outlines) : null;
+    const features = outlines.flatMap((outline) => paint(outline, colour, range));
     map.getSource("selected-building").setData({ type: "FeatureCollection", features });
   };
 
@@ -119,7 +143,7 @@ export function bindInteractions(map, { buildings }, { onSelect = () => {}, onCl
   };
 
   map.on("click", (event) => {
-    if (firstAt(event.point, "buildings-selected") || firstAt(event.point, "buildings-selected-pattern")) {
+    if (firstAt(event.point, "buildings-selected")) {
       clear();
       return;
     }
@@ -136,7 +160,7 @@ export function bindInteractions(map, { buildings }, { onSelect = () => {}, onCl
     if (anchors.length > 0) refresh();
   });
 
-  for (const layer of ["buildings-3d", "buildings-filler", "buildings-selected", "buildings-selected-pattern"]) {
+  for (const layer of ["buildings-3d", "buildings-filler", "buildings-selected"]) {
     map.on("mouseenter", layer, () => {
       map.getCanvas().style.cursor = "pointer";
     });

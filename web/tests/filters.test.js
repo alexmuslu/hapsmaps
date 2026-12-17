@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { GROUPS, groupOf } from "../src/config/groups.js";
 import { categoryIndex, colourBands, dominantGroup, emptyFilter, isActive, matches, searchCategories } from "../src/scripts/filters.js";
 import { filteredBuildings } from "../src/scripts/highlights.js";
-import { paint } from "../src/scripts/interactions.js";
-import { bandPattern, patternId } from "../src/scripts/patterns.js";
+import { heightRange, paint } from "../src/scripts/interactions.js";
+import { bandSlices, mixColours } from "../src/scripts/bands.js";
 
 const place = (group, category = "restaurant", extra = {}) => ({ group, category, ...extra });
 const pin = (properties, point) => ({ type: "Feature", geometry: { type: "Point", coordinates: point }, properties });
@@ -139,50 +139,87 @@ describe("paint", () => {
   const feature = () => ({ type: "Feature", geometry: {}, properties: { render_min_height: 10, render_height: 110 } });
 
   it("colours a whole building with one colour", () => {
-    expect(paint(feature(), "#e5484d").properties.color).toBe("#e5484d");
+    expect(paint(feature(), "#e5484d")[0].properties.color).toBe("#e5484d");
   });
 
-  it("gives a mixed building a diagonal band pattern instead of a colour", () => {
-    const bands = [
+  it("stacks gradient slices from the base to the roof without overlapping walls", () => {
+    const slices = paint(feature(), [
       { color: "#338ced", share: 0.75 },
       { color: "#ee8a1f", share: 0.25 },
-    ];
-    const painted = paint(feature(), bands);
-    expect(painted.properties.pattern).toBe(patternId(bands));
-    expect(painted.properties.color).toBeUndefined();
+    ]);
+    expect(slices[0].properties.render_min_height).toBe(10);
+    expect(slices.at(-1).properties.render_height).toBe(110);
+    for (let i = 1; i < slices.length; i++) {
+      expect(slices[i].properties.render_min_height).toBeCloseTo(slices[i - 1].properties.render_height + 0.4);
+    }
   });
 });
 
-describe("bandPattern", () => {
+describe("gradient across a whole building", () => {
+  const part = (min, max) => ({ type: "Feature", geometry: {}, properties: { render_min_height: min, render_height: max } });
   const bands = [
-    { color: "#338ced", share: 0.75 },
-    { color: "#ee8a1f", share: 0.25 },
+    { color: "#338ced", share: 0.5 },
+    { color: "#ee8a1f", share: 0.5 },
   ];
-  const image = bandPattern(bands, 64);
-  const pixel = (x, y) => Array.from(image.data.slice((y * 64 + x) * 4, (y * 64 + x) * 4 + 4));
 
-  it("draws stripes whose width follows each group's share", () => {
-    let blue = 0;
-    for (let i = 0; i < 64 * 64; i++) if (image.data[i * 4] === 0x33 && image.data[i * 4 + 2] === 0xed) blue += 1;
-    expect(blue / (64 * 64)).toBeGreaterThan(0.7);
-    expect(blue / (64 * 64)).toBeLessThan(0.8);
+  it("runs one gradient over podium and tower instead of one per part", () => {
+    const podium = part(0, 20);
+    const tower = part(20, 200);
+    const range = heightRange([podium, tower]);
+    expect(range).toEqual({ min: 0, max: 200 });
+    const podiumSlices = paint(podium, bands, range);
+    const towerSlices = paint(tower, bands, range);
+    expect(podiumSlices.map((slice) => slice.properties.color)).toEqual(["#338ced"]);
+    expect(towerSlices[0].properties.color).toBe("#338ced");
+    expect(towerSlices.at(-1).properties.color).toBe("#ee8a1f");
+    expect(towerSlices.at(-1).properties.render_height).toBe(200);
+  });
+});
+
+describe("bandSlices", () => {
+  const bands = [
+    { color: "#338ced", share: 0.6 },
+    { color: "#ee8a1f", share: 0.3 },
+    { color: "#e5484d", share: 0.1 },
+  ];
+  const slices = bandSlices(bands, 0, 100);
+  const pure = (color) => slices.filter((slice) => slice.color === color).reduce((sum, slice) => sum + slice.max - slice.min, 0);
+
+  it("shows every group once, biggest at the bottom", () => {
+    expect(slices[0].color).toBe("#338ced");
+    expect(slices.at(-1).color).toBe("#e5484d");
+    expect(slices.filter((slice) => slice.color === "#338ced")).toHaveLength(1);
+    expect(slices.filter((slice) => slice.color === "#ee8a1f")).toHaveLength(1);
   });
 
-  it("runs diagonally and tiles without a seam", () => {
-    expect(pixel(10, 20)).toEqual(pixel(20, 10));
-    expect(pixel(0, 5)).toEqual(pixel(5, 0));
-    expect(pixel(63, 0)[3]).toBe(255);
+  it("keeps each group's height close to its share", () => {
+    expect(pure("#338ced")).toBeGreaterThan(50);
+    expect(pure("#338ced")).toBeLessThan(61);
+    expect(pure("#ee8a1f")).toBeGreaterThan(18);
+    expect(pure("#ee8a1f")).toBeLessThan(31);
   });
 
-  it("blends the edges between stripes instead of leaving hard pixels", () => {
-    const edge = Math.round(64 * 0.75);
-    const blended = pixel(edge - 1, 0);
-    expect(blended[0]).toBeGreaterThan(0x33);
-    expect(blended[0]).toBeLessThan(0xee);
+  it("fills the whole height with no gaps", () => {
+    expect(slices[0].min).toBe(0);
+    expect(slices.at(-1).max).toBe(100);
+    for (let i = 1; i < slices.length; i++) expect(slices[i].min).toBeCloseTo(slices[i - 1].max);
   });
 
-  it("names identical band sets the same so images are reused", () => {
-    expect(patternId(bands)).toBe(patternId([...bands]));
-    expect(patternId(bands)).not.toBe(patternId([bands[1], bands[0]]));
+  it("blends between neighbours instead of jumping", () => {
+    const between = slices.filter((slice) => !bands.some((band) => band.color === slice.color));
+    expect(between.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it("skips the blend on very short buildings", () => {
+    const short = bandSlices(bands, 0, 4);
+    expect(short.map((slice) => slice.color)).toEqual(["#338ced", "#ee8a1f", "#e5484d"]);
+  });
+});
+
+describe("mixColours", () => {
+  it("returns the end colours at 0 and 1 and something in between at 0.5", () => {
+    expect(mixColours("#338ced", "#ee8a1f", 0)).toBe("#338ced");
+    expect(mixColours("#338ced", "#ee8a1f", 1)).toBe("#ee8a1f");
+    expect(mixColours("#338ced", "#ee8a1f", 0.5)).not.toMatch(/#338ced|#ee8a1f/);
   });
 });

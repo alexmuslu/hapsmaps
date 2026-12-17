@@ -11,7 +11,6 @@ import {
   filteredBuildingSource,
   labelLayerId,
   selectedBuildingLayer,
-  selectedPatternLayer,
   selectedBuildingSource,
 } from "./layers.js";
 
@@ -42,7 +41,6 @@ export function createMap(container, config = mapConfig, handlers = {}) {
       map.addLayer(filteredBuildingLayer(config.buildings), beforeId);
       map.addSource("selected-building", selectedBuildingSource());
       map.addLayer(selectedBuildingLayer(config.buildings), beforeId);
-      map.addLayer(selectedPatternLayer(config.buildings), beforeId);
       map.addLayer(buildingLayer(config.buildings), beforeId);
       map.addSource("building-fillers", fillerSource());
       map.addLayer(fillerLayer(config.buildings), beforeId);
