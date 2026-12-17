@@ -386,6 +386,30 @@ const { slug = "", point = [] } = Astro.props;
     text-decoration: underline;
   }
 
+  .dialog-list :global(.place-share) {
+    display: inline-flex;
+    align-items: center;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: #8ab4ff;
+    cursor: pointer;
+    position: relative;
+  }
+
+  .dialog-list :global(.place-share:hover) {
+    color: #b9d3ff;
+  }
+
+  .dialog-list :global(.place-share.is-copied::after) {
+    content: "Link copied";
+    position: absolute;
+    left: 22px;
+    white-space: nowrap;
+    font-size: 0.75rem;
+    color: #c8c8d0;
+  }
+
   :global(.maplibregl-ctrl-attrib.maplibregl-compact) {
     min-height: 20px;
     background: transparent !important;
