@@ -236,13 +236,21 @@ describe("rayPolygon", () => {
   const merged = { type: "MultiPolygon", coordinates: [[block(0)], [block(40)]] };
 
   it("finds the facade the camera ray hits instead of the ground behind it", () => {
-    const groundBehind = [lon0 + 0.0001, lat0 + 30 * metre];
-    const hit = rayPolygon(merged, { render_height: 30, render_min_height: 0 }, groundBehind, { bearing: 0, pitch: 60 });
+    const groundBehind = [lon0 + 0.0001, lat0 + 15 * metre];
+    const camera = [lon0 + 0.0001, lat0 - 300 * metre, 600];
+    const hit = rayPolygon(merged, { render_height: 30, render_min_height: 0 }, groundBehind, camera);
     expect(hit).toEqual([block(0)]);
   });
 
-  it("leaves top-down clicks to the ground point", () => {
-    expect(rayPolygon(merged, { render_height: 30 }, [lon0, lat0], { bearing: 0, pitch: 0 })).toBeUndefined();
+  it("hits the roof when the ray comes down onto it", () => {
+    const groundBehind = [lon0 + 0.0001, lat0 + 52 * metre];
+    const camera = [lon0 + 0.0001, lat0 + 52 * metre - 300 * metre, 600];
+    const hit = rayPolygon(merged, { render_height: 30, render_min_height: 0 }, groundBehind, camera);
+    expect(hit).toEqual([block(40)]);
+  });
+
+  it("leaves clicks without a camera to the ground point", () => {
+    expect(rayPolygon(merged, { render_height: 30 }, [lon0, lat0], undefined)).toBeUndefined();
   });
 });
 

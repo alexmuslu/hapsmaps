@@ -1,6 +1,23 @@
 import { allPolygons, containsPoint, highlightFeature, interiorPoint, selectBuilding } from "./layers.js";
 
 const isHidden = (properties) => properties?.hide_3d === true || properties?.hide_3d === "true";
+const EARTH_CIRCUMFERENCE_METRES = 40075016.686;
+
+const cameraOf = (map) => {
+  const { lng, lat } = map.getCenter();
+  const radians = (degrees) => (degrees * Math.PI) / 180;
+  const pitch = radians(map.getPitch());
+  const fieldOfView = radians(map.getVerticalFieldOfView());
+  const metresPerPixel = (EARTH_CIRCUMFERENCE_METRES * Math.cos(radians(lat))) / (512 * 2 ** map.getZoom());
+  const distance = (map.getCanvas().clientHeight / 2 / Math.tan(fieldOfView / 2)) * metresPerPixel;
+  const back = radians(map.getBearing() + 180);
+  const across = distance * Math.sin(pitch);
+  return [
+    lng + (Math.sin(back) * across) / (111320 * Math.cos(radians(lat))),
+    lat + (Math.cos(back) * across) / 110540,
+    distance * Math.cos(pitch),
+  ];
+};
 const anchorsOf = (parts) => parts.map((part) => ({ id: part.id, point: interiorPoint(part.polygon) }));
 
 export function bindInteractions(map, { buildings }, { onSelect = () => {}, onClear = () => {} } = {}) {
@@ -43,7 +60,7 @@ export function bindInteractions(map, { buildings }, { onSelect = () => {}, onCl
     const seed = firstAt(event.point, "buildings-3d");
     const features = seed ? footprints() : [];
     const { parts, footprints: selected } = seed
-      ? selectBuilding(features, seed, [event.lngLat.lng, event.lngLat.lat], { bearing: map.getBearing(), pitch: map.getPitch() })
+      ? selectBuilding(features, seed, [event.lngLat.lng, event.lngLat.lat], cameraOf(map))
       : { parts: [], footprints: [] };
     if (parts.length === 0) {
       clear();

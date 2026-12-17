@@ -76,22 +76,15 @@ export function pickPolygon(geometry, point) {
   ).polygon;
 }
 
-function offsetPoint([lon, lat], bearingDegrees, metres) {
-  const angle = (bearingDegrees * Math.PI) / 180;
-  return [lon + (Math.sin(angle) * metres) / metresPerDegreeLon(lat), lat + (Math.cos(angle) * metres) / METRES_PER_DEGREE_LAT];
-}
-
-export function rayPolygon(geometry, properties, ground, { bearing = 0, pitch = 0 } = {}) {
-  if (pitch < 5) return undefined;
+export function rayPolygon(geometry, properties, ground, camera) {
+  if (!camera || camera[2] <= 0) return undefined;
   const candidates = polygons(geometry);
   const height = properties?.render_height ?? 0;
   const base = properties?.render_min_height ?? 0;
-  const slope = Math.tan((pitch * Math.PI) / 180);
-  const reach = Math.min(height * slope + 1, 1500);
-  for (let distance = reach; distance >= 0; distance -= 0.5) {
-    const altitude = distance / slope;
-    if (altitude > height || altitude < base) continue;
-    const point = offsetPoint(ground, bearing + 180, distance);
+  const [cameraLon, cameraLat, cameraAltitude] = camera;
+  for (let altitude = Math.min(height, cameraAltitude); altitude >= base; altitude -= 0.25) {
+    const share = altitude / cameraAltitude;
+    const point = [ground[0] + (cameraLon - ground[0]) * share, ground[1] + (cameraLat - ground[1]) * share];
     const hit = candidates.find((polygon) => polygonContains(polygon, point));
     if (hit) return hit;
   }
@@ -206,8 +199,8 @@ export function interiorPoint(polygon) {
   return ring[0];
 }
 
-export function selectBuilding(features, seed, point, view = {}) {
-  const first = rayPolygon(seed.geometry, seed.properties, point, view) ?? pickPolygon(seed.geometry, point);
+export function selectBuilding(features, seed, point, camera) {
+  const first = rayPolygon(seed.geometry, seed.properties, point, camera) ?? pickPolygon(seed.geometry, point);
   if (!first) return { parts: [], footprints: [], anchor: undefined };
   const anchor = { id: seed.id, point: interiorPoint(first) };
   const all = pieces(features);
