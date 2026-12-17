@@ -81,10 +81,14 @@ def full_query(path, region):
     return f"SELECT * FROM read_parquet('{path}', hive_partitioning = true) WHERE {bbox_filter(region)}"
 
 
+def choose_release(cli_release, region, latest):
+    return cli_release or region.get("release") or latest()
+
+
 def extract(region_key, release, source, output_dir=OUTPUT_DIR):
     region = load_region(region_key)
     con = connect(source)
-    release = release or latest_release(con)
+    release = choose_release(release, region, lambda: latest_release(con))
     path = SOURCES[source].format(release=release)
     full_path = output_dir / FULL_DIR / f"{region_key}_{release}.parquet"
     parquet_path = output_dir / f"{region_key}_{release}.parquet"
@@ -104,7 +108,7 @@ def extract(region_key, release, source, output_dir=OUTPUT_DIR):
 def main():
     parser = argparse.ArgumentParser(description="Extract Overture places for a configured region.")
     parser.add_argument("--region", default="auckland_cbd")
-    parser.add_argument("--release", default=None, help="Overture release, e.g. 2026-12-17.0 (default: latest)")
+    parser.add_argument("--release", default=None, help="Overture release, e.g. 2026-12-16.0 (default: region release, then latest)")
     parser.add_argument("--source", choices=sorted(SOURCES), default="azure")
     args = parser.parse_args()
     extract(args.region, args.release, args.source)

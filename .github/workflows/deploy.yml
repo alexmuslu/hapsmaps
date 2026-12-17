@@ -1,0 +1,135 @@
+name: Test and deploy
+
+on:
+  push:
+    branches: ["v*", "main"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  REGION: auckland_cbd
+  TERRAFORM_VERSION: 1.17.2
+  WRANGLER_SEND_METRICS: "false"
+  CHECKPOINT_DISABLE: "1"
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: etl/requirements.txt
+      - uses: actions/setup-node@v6
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+      - name: Install ETL dependencies
+        run: pip install -r etl/requirements.txt
+      - name: ETL tests
+        working-directory: etl
+        run: python -m pytest -q
+      - name: Web tests
+        working-directory: web
+        run: npm ci && npm test
+      - name: Terraform checks
+        working-directory: infra
+        run: terraform fmt -check && terraform init -backend=false -input=false && terraform validate
+
+  deploy:
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    environment:
+      name: ${{ github.ref_name == 'main' && 'prod' || 'dev' }}
+      url: ${{ github.ref_name == 'main' && 'https://haps.co.nz' || 'https://dev.haps.co.nz' }}
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      DEPLOY_ENV: ${{ github.ref_name == 'main' && 'prod' || 'dev' }}
+      WRANGLER_ENV: ${{ github.ref_name == 'main' && '' || 'dev' }}
+      SITE_URL: ${{ github.ref_name == 'main' && 'https://haps.co.nz' || 'https://dev.haps.co.nz' }}
+      ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      ARM_USE_OIDC: "true"
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      TF_VAR_environment: ${{ github.ref_name == 'main' && 'prod' || 'dev' }}
+      TF_VAR_account_id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      TF_VAR_zone_id: ${{ secrets.CLOUDFLARE_ZONE_ID }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: etl/requirements.txt
+      - uses: actions/setup-node@v6
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+      - name: Install ETL dependencies
+        run: pip install -r etl/requirements.txt
+      - name: Read pinned Overture release
+        id: release
+        run: echo "value=$(python -c "import tomllib; print(tomllib.load(open('config/regions.toml', 'rb'))['$REGION']['release'])")" >> "$GITHUB_OUTPUT"
+      - name: Restore Overture extract
+        id: overture
+        uses: actions/cache@v4
+        with:
+          path: data/overture
+          key: overture-${{ env.REGION }}-${{ steps.release.outputs.value }}
+      - name: Extract places
+        if: steps.overture.outputs.cache-hit != 'true'
+        working-directory: etl
+        run: python -m hapsmaps.overture --region "$REGION"
+      - name: Build pins
+        working-directory: etl
+        run: python -m hapsmaps.pins --region "$REGION"
+      - name: Build site
+        working-directory: web
+        run: npm ci && npm run build
+      - name: Terraform init
+        working-directory: infra
+        run: terraform init -input=false -backend-config="key=${DEPLOY_ENV}.tfstate"
+      - name: Terraform apply worker
+        working-directory: infra
+        run: terraform apply -input=false -auto-approve -target=cloudflare_worker.site
+      - name: Deploy code
+        working-directory: web
+        run: npx wrangler deploy --env="$WRANGLER_ENV"
+      - name: Terraform apply all
+        working-directory: infra
+        run: terraform apply -input=false -auto-approve
+      - name: Smoke test
+        run: |
+          for i in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" "$SITE_URL/") || code=000
+            echo "attempt $i: $code"
+            [ "$code" = "200" ] && exit 0
+            sleep 10
+          done
+          echo "site did not answer 200: $SITE_URL"
+          exit 1

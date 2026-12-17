@@ -1,7 +1,7 @@
 import duckdb
 import pytest
 
-from hapsmaps.overture import build_query, full_query, latest_release, load_region
+from hapsmaps.overture import build_query, choose_release, full_query, latest_release, load_region
 
 REGION_TOML = """
 [test_region]
@@ -104,3 +104,19 @@ def test_latest_release_reads_catalog(tmp_path):
     catalog = tmp_path / "catalog.json"
     catalog.write_text('{"type": "Catalog", "latest": "2026-12-17.0"}')
     assert latest_release(duckdb.connect(), str(catalog)) == "2026-12-17.0"
+
+
+def never_called():
+    raise AssertionError("latest release must not be fetched")
+
+
+def test_choose_release_prefers_cli_value():
+    assert choose_release("2026-10-21.0", {"release": "2026-12-16.0"}, never_called) == "2026-10-21.0"
+
+
+def test_choose_release_uses_pinned_region_release():
+    assert choose_release(None, {"release": "2026-12-16.0"}, never_called) == "2026-12-16.0"
+
+
+def test_choose_release_falls_back_to_latest():
+    assert choose_release(None, {}, lambda: "2026-12-16.0") == "2026-12-16.0"

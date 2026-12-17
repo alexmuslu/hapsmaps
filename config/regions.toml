@@ -5,3 +5,4 @@ min_lat = -36.8620
 max_lon = 174.7760
 max_lat = -36.8380
 min_confidence = 0.7
+release = "2026-12-16.0"
