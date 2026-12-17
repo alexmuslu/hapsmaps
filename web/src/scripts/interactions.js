@@ -1,3 +1,4 @@
+import { fillersUnder, partInside } from "./fillers.js";
 import { allPolygons, containsPoint, highlightFeature, interiorPoint, selectBuilding } from "./layers.js";
 
 const isHidden = (properties) => properties?.hide_3d === true || properties?.hide_3d === "true";
@@ -20,7 +21,7 @@ const cameraOf = (map) => {
 };
 const anchorsOf = (parts) => parts.map((part) => ({ id: part.id, point: interiorPoint(part.polygon) }));
 
-export function bindInteractions(map, { buildings }, { onSelect = () => {}, onClear = () => {} } = {}) {
+export function bindInteractions(map, { buildings }, { onSelect = () => {}, onClear = () => {} } = {}, fillers = { current: () => [] }) {
   const footprints = () => map.querySourceFeatures(buildings.source, { sourceLayer: buildings.sourceLayer });
   const firstAt = (point, layer) => map.queryRenderedFeatures(point, { layers: [layer] })[0];
   let drawn = "";
@@ -28,10 +29,15 @@ export function bindInteractions(map, { buildings }, { onSelect = () => {}, onCl
 
   const draw = (parts) => {
     anchors = anchorsOf(parts);
-    const signature = parts.map((part) => JSON.stringify(part.polygon)).sort().join("|");
+    const bodies = parts.length > 0 ? fillersUnder(fillers.current(), parts) : [];
+    const shapes = [
+      ...parts,
+      ...bodies.map((filler) => ({ polygon: filler.geometry.coordinates, properties: { render_height: filler.properties.render_height } })),
+    ];
+    const signature = shapes.map((shape) => JSON.stringify(shape.polygon)).sort().join("|");
     if (signature === drawn) return;
     drawn = signature;
-    map.getSource("selected-building").setData({ type: "FeatureCollection", features: parts.map((part) => highlightFeature(part)) });
+    map.getSource("selected-building").setData({ type: "FeatureCollection", features: shapes.map((shape) => highlightFeature(shape)) });
   };
 
   const clear = () => {
@@ -57,10 +63,14 @@ export function bindInteractions(map, { buildings }, { onSelect = () => {}, onCl
       clear();
       return;
     }
-    const seed = firstAt(event.point, "buildings-3d");
-    const features = seed ? footprints() : [];
-    const { parts, footprints: selected } = seed
-      ? selectBuilding(features, seed, [event.lngLat.lng, event.lngLat.lat], cameraOf(map))
+    const hit = map.queryRenderedFeatures(event.point, { layers: ["buildings-3d", "buildings-filler"] })[0];
+    const features = hit ? footprints() : [];
+    const target =
+      hit?.layer.id === "buildings-filler"
+        ? partInside(features, hit)
+        : hit && { seed: hit, point: [event.lngLat.lng, event.lngLat.lat], camera: cameraOf(map) };
+    const { parts, footprints: selected } = target
+      ? selectBuilding(features, target.seed, target.point, target.camera)
       : { parts: [], footprints: [] };
     if (parts.length === 0) {
       clear();
@@ -76,7 +86,7 @@ export function bindInteractions(map, { buildings }, { onSelect = () => {}, onCl
     if (anchors.length > 0) refresh();
   });
 
-  for (const layer of ["buildings-3d", "buildings-selected"]) {
+  for (const layer of ["buildings-3d", "buildings-filler", "buildings-selected"]) {
     map.on("mouseenter", layer, () => {
       map.getCanvas().style.cursor = "pointer";
     });

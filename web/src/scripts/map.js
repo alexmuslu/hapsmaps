@@ -2,6 +2,7 @@ import { Map, NavigationControl, setWorkerUrl } from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { mapConfig } from "../config/map.js";
+import { bindFillers, fillerLayer, fillerSource } from "./fillers.js";
 import { bindInteractions } from "./interactions.js";
 import { buildingLayer, emptyImage, labelLayerId, selectedBuildingLayer, selectedBuildingSource } from "./layers.js";
 
@@ -29,9 +30,12 @@ export function createMap(container, config = mapConfig, handlers = {}) {
       attribution?.classList.remove("maplibregl-compact-show");
       const beforeId = labelLayerId(map.getStyle().layers);
       map.addLayer(buildingLayer(config.buildings), beforeId);
+      map.addSource("building-fillers", fillerSource());
+      map.addLayer(fillerLayer(config.buildings), beforeId);
       map.addSource("selected-building", selectedBuildingSource());
       map.addLayer(selectedBuildingLayer(config.buildings), beforeId);
-      resolve(bindInteractions(map, config, handlers));
+      const fillers = bindFillers(map, config.buildings);
+      resolve(bindInteractions(map, config, handlers, fillers));
     });
   });
   return { map, ready };
