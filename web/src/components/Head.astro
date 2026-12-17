@@ -1,6 +1,7 @@
 ---
 const { title, description, path = "/" } = Astro.props;
 const url = new URL(path, Astro.site).href;
+const image = new URL("/og.png", Astro.site).href;
 ---
 
 <meta charset="utf-8" />
@@ -14,4 +15,9 @@ const url = new URL(path, Astro.site).href;
 <meta property="og:title" content={title} />
 <meta property="og:description" content={description} />
 <meta property="og:url" content={url} />
-<meta name="twitter:card" content="summary" />
+<meta property="og:image" content={image} />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="Haps: Auckland businesses on a 3D map" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:image" content={image} />
