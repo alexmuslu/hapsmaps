@@ -6,12 +6,13 @@ const data = shareData(place, "https://haps.co.nz");
 
 describe("shareData", () => {
   it("builds the place link on the current site", () => {
-    expect(data).toEqual({ title: "Frida Bar", text: "Frida Bar, 1 Queen St", url: "https://haps.co.nz/frida-bar" });
+    expect(data).toEqual({ title: "Frida Bar · Haps", text: "Frida Bar · Haps", url: "https://haps.co.nz/frida-bar" });
   });
 
-  it("uses only the name when there is no address", () => {
-    expect(shareData({ name: "Mystery", slug: "mystery" }, "http://localhost:4321").text).toBe("Mystery");
-    expect(shareData({ name: "Mystery", slug: "mystery" }, "http://localhost:4321").url).toBe("http://localhost:4321/mystery");
+  it("adds the street only for names that repeat", () => {
+    const subway = shareData({ name: "Subway", slug: "subway-casual-eatery-victoria-street", location: "Victoria Street" }, "http://localhost:4321");
+    expect(subway.text).toBe("Subway Victoria Street · Haps");
+    expect(subway.url).toBe("http://localhost:4321/subway-casual-eatery-victoria-street");
   });
 });
 

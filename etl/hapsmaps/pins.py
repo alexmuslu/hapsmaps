@@ -7,7 +7,7 @@ import duckdb
 from hapsmaps.groups import group_of
 from hapsmaps.overture import ROOT, load_region
 from hapsmaps.review import find_parquet
-from hapsmaps.slugs import assign_slugs
+from hapsmaps.slugs import assign_slugs, locations
 
 PINS_DIR = ROOT / "data" / "pins"
 FALLBACK_CATEGORY = "other"
@@ -78,8 +78,11 @@ def add_groups(features):
 def add_slugs(features):
     places = [feature["properties"] for feature in features]
     slugs = assign_slugs(places, categories={place["category"] for place in places})
+    streets = locations(places)
     for place in places:
         place["slug"] = slugs[place["id"]]
+        if place["id"] in streets:
+            place["location"] = streets[place["id"]]
 
 
 def release_from_path(path, region_key):
