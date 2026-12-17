@@ -6,6 +6,7 @@ export const mapConfig = {
   bearing: -17,
   maxPitch: 75,
   focusZoom: 17,
+  mobileMinZoom: 15,
   buildings: {
     source: "openmaptiles",
     sourceLayer: "building",

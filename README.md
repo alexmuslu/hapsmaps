@@ -1,4 +1,6 @@
-# Haps
+# Haps Maps
+
+*Don't miss anymore.*
 
 Interactive 3D map of Auckland CBD businesses. Click a building to see the
 businesses inside it, filter the city by category, and share a link to any
@@ -7,7 +9,7 @@ business.
 - Production: [haps.co.nz](https://haps.co.nz)
 - Development: [dev.haps.co.nz](https://dev.haps.co.nz)
 
-Haps is a non-commercial portfolio project. The long-term goal is a business
+Haps Maps is a non-commercial portfolio project. The long-term goal is a business
 insight service built on its own, historical copy of open data.
 
 ## Features
@@ -61,6 +63,7 @@ flowchart LR
 | Places data | Overture Maps Places |
 | ETL | Python 3.12, DuckDB, pandas, pandera |
 | Frontend | Astro (static output), plain JavaScript |
+| Brand assets | `web/scripts/brand_assets.py` (Pillow) draws the icon, favicons and manifest; `web/public/og.png` is a screenshot of the live map |
 | Hosting | Cloudflare Workers static assets |
 | Infrastructure | Terraform (Cloudflare provider, azurerm backend) |
 | CI/CD | GitHub Actions, OIDC to Azure, Dependabot |
@@ -99,6 +102,7 @@ repository (`data/`, `web/public/data/`).
 - The Cloudflare API token used by CI expires every year and is rotated in
   GitHub Secrets (`CLOUDFLARE_API_TOKEN`).
 - Cloudflare Web Analytics (cookieless, no consent banner) is enabled once in the Cloudflare dashboard with automatic setup for `haps.co.nz`; it is not managed by Terraform so the CI token does not need account settings permissions.
+- HTTP is redirected to HTTPS with the zone setting Always Use HTTPS, enabled once in the Cloudflare dashboard.
 - `infra/bootstrap.sh` creates the Terraform state storage, the GitHub OIDC
   identity and the GitHub environments. It is safe to run again.
 

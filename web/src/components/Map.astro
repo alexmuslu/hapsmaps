@@ -31,6 +31,7 @@ const { slug = "", point = [] } = Astro.props;
   import { createMap } from "../scripts/map.js";
   import { HOME_TITLE, pageMeta, slugFromPath } from "../scripts/pages.js";
   import { placesInBuilding, selectionCenter } from "../scripts/places.js";
+  import { fitBuilding, footprintSpan } from "../scripts/camera.js";
 
   const mapElement = document.getElementById("map");
   const initialSlug = mapElement.dataset.slug || null;
@@ -78,9 +79,25 @@ const { slug = "", point = [] } = Astro.props;
     },
   });
 
+  const mobileView = (polygons, height) => {
+    const search = document.querySelector("[data-search]").getBoundingClientRect();
+    const sheet = document.getElementById("place-dialog").getBoundingClientRect();
+    return fitBuilding({
+      height,
+      span: footprintSpan(polygons),
+      lat: selectionCenter(polygons)[1],
+      pitch: map.getPitch(),
+      viewportHeight: map.getContainer().clientHeight,
+      freeTop: search.bottom,
+      freeBottom: sheet.top,
+      minZoom: mapConfig.mobileMinZoom,
+      maxZoom: mapConfig.focusZoom,
+    });
+  };
+
   const config = initialPoint ? { ...mapConfig, center: initialPoint, zoom: mapConfig.focusZoom } : mapConfig;
   const { map, ready } = createMap(mapElement, config, {
-    onSelect: async (polygons, otherPolygons) => {
+    onSelect: async (polygons, otherPolygons, height = 0) => {
       const target = pendingSlug;
       pendingSlug = null;
       const places = placesInBuilding(await placesRequest, polygons, mapConfig.places.toleranceMetres, otherPolygons);
@@ -91,12 +108,10 @@ const { slug = "", point = [] } = Astro.props;
       if (!target) setUrl(null, HOME_TITLE);
       selection?.setColour(buildingColour(places, target));
       dialog.show(places, target);
-      map.easeTo({
-        center: selectionCenter(polygons),
-        zoom: Math.max(map.getZoom(), mapConfig.focusZoom),
-        offset: dialog.offset(),
-        duration: 700,
-      });
+      const view = window.matchMedia("(max-width: 640px)").matches
+        ? mobileView(polygons, height)
+        : { zoom: Math.max(map.getZoom(), mapConfig.focusZoom), offset: dialog.offset() };
+      map.easeTo({ center: selectionCenter(polygons), zoom: view.zoom, offset: view.offset, duration: 700 });
     },
     onClear: () => {
       dialog.hide();

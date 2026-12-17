@@ -122,7 +122,8 @@ export function bindInteractions(map, { buildings }, { onSelect = () => {}, onCl
     draw(parts);
     const key = (polygon) => JSON.stringify(polygon[0]);
     const selectedKeys = new Set([...selected, ...parts.map((part) => part.polygon)].map(key));
-    onSelect(selected, allPolygons(features).filter((polygon) => !selectedKeys.has(key(polygon))));
+    const height = Math.max(0, ...parts.map((part) => part.properties?.render_height ?? 0));
+    onSelect(selected, allPolygons(features).filter((polygon) => !selectedKeys.has(key(polygon))), height);
     return true;
   };
 
