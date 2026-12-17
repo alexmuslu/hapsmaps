@@ -77,7 +77,7 @@ def test_to_geojson_builds_point_features():
 def test_every_pin_gets_a_slug_and_city(pins):
     _, geojson = pins
     properties = [f["properties"] for f in geojson["features"]]
-    assert [p["slug"] for p in properties] == ["cafe-a-cafe", "mystery-b-other"]
+    assert [p["slug"] for p in properties] == ["cafe-a", "mystery-b-other"]
     assert properties[0]["city"] == "Auckland"
     assert "city" not in properties[1]
 

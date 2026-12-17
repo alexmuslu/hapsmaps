@@ -10,7 +10,14 @@ def test_base_slug_drops_category_words_at_the_end_of_the_name():
     assert base_slug("Frida Bar", "bar") == "frida-bar"
     assert base_slug("ANZ Bank", "bank_or_credit_union") == "anz-bank-or-credit-union"
     assert base_slug("The Bar", "bar") == "the-bar"
-    assert base_slug("Hotel Debrett", "hotel") == "hotel-debrett-hotel"
+    assert base_slug("Hotel Debrett", "hotel") == "hotel-debrett"
+
+
+def test_base_slug_keeps_the_name_when_it_already_holds_the_category():
+    assert base_slug("Bar Celona", "bar") == "bar-celona"
+    assert base_slug("Sushi Bar Hanabi", "bar") == "sushi-bar-hanabi"
+    assert base_slug("Bar", "bar") == "bar"
+    assert base_slug("The Coffee Club", "coffee_shop") == "the-coffee-club-coffee-shop"
 
 
 def test_base_slug_without_a_latin_name_is_the_category():

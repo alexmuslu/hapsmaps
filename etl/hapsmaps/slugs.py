@@ -31,9 +31,12 @@ def slugify(text):
 
 
 def base_slug(name, category):
-    name_words = slugify(name).split("-") if slugify(name) else []
+    name_slug = slugify(name)
+    name_words = name_slug.split("-") if name_slug else []
     category_slug = slugify(category)
     category_words = set(category_slug.split("-")) if category_slug else set()
+    if category_words and category_words <= set(name_words):
+        return name_slug
     while len(name_words) > 1 and name_words[-1] in category_words:
         name_words.pop()
     return "-".join(part for part in ["-".join(name_words), category_slug] if part)
