@@ -11,7 +11,7 @@ from pathlib import Path
 from pyproj import Transformer
 from shapely import STRtree
 from shapely.geometry import MultiPolygon, Polygon, shape
-from shapely.ops import transform
+from shapely.ops import transform, unary_union
 
 from hapsmaps.overture import load_region
 
@@ -30,6 +30,9 @@ USER_AGENT = "hapsmaps-etl (https://github.com/alexmuslu/hapsmaps)"
 METRES_PER_LEVEL = 3.66
 DEFAULT_HEIGHT = 5.0
 PROJECTED_CRS = 2193
+REST_MIN_AREA = 10.0
+REST_MIN_SHARE = 0.05
+SLIVER_METRES = 0.3
 
 TO_METRES = Transformer.from_crs(4326, PROJECTED_CRS, always_xy=True).transform
 TO_DEGREES = Transformer.from_crs(PROJECTED_CRS, 4326, always_xy=True).transform
@@ -208,17 +211,36 @@ def build_features(elements, shrink_metres):
             continue
         top, bottom = heights(tags)
         items.append({"id": f"{element['type'][0]}{element['id']}", "part": is_part, "geometry": geometry, "top": top, "bottom": bottom})
-    part_points = [item["geometry"].representative_point() for item in items if item["part"]]
-    tree = STRtree(part_points) if part_points else None
+    for item in items:
+        item["shrunk"] = inset(item["geometry"], shrink_metres)
+    parts = [item for item in items if item["part"]]
+    tree = STRtree([part["geometry"].representative_point() for part in parts]) if parts else None
     features = []
     for item in items:
         properties = {"id": item["id"], "render_height": item["top"], "render_min_height": item["bottom"]}
+        inside = [] if item["part"] or tree is None else [parts[i] for i in tree.query(item["geometry"], predicate="contains")]
         if item["part"]:
             properties["part"] = True
-        elif tree is not None and len(tree.query(item["geometry"], predicate="contains")) > 0:
+        elif inside:
             properties["hide_3d"] = True
-        features.append({"type": "Feature", "id": item["id"], "properties": properties, "geometry": rounded(inset(item["geometry"], shrink_metres))})
+        features.append({"type": "Feature", "id": item["id"], "properties": properties, "geometry": rounded(item["shrunk"])})
+        rest = uncovered(item["shrunk"], [part["shrunk"] for part in inside]) if inside else None
+        if rest is not None:
+            rest_properties = {"id": f"{item['id']}-rest", "render_height": item["top"], "render_min_height": item["bottom"], "rest_of": item["id"]}
+            features.append({"type": "Feature", "id": rest_properties["id"], "properties": rest_properties, "geometry": rounded(rest)})
     return features
+
+
+def uncovered(outline, parts):
+    outline_metres = transform(TO_METRES, outline)
+    covered = unary_union([transform(TO_METRES, part) for part in parts])
+    rest = outline_metres.difference(covered).buffer(-SLIVER_METRES, join_style="mitre").buffer(SLIVER_METRES, join_style="mitre")
+    rest = rest.intersection(outline_metres)
+    polygons = [g for g in getattr(rest, "geoms", [rest]) if g.geom_type == "Polygon" and g.area >= REST_MIN_AREA]
+    if not polygons or sum(g.area for g in polygons) < REST_MIN_SHARE * outline_metres.area:
+        return None
+    merged = polygons[0] if len(polygons) == 1 else MultiPolygon(polygons)
+    return transform(TO_DEGREES, merged)
 
 
 def building_at(features, lon, lat, tolerance_metres=15):

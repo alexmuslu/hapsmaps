@@ -204,3 +204,30 @@ def test_download_skips_invalid_responses(payload):
         return FakeResponse(responses[request.full_url])
 
     assert download("q", urls=tuple(responses), opener=opener, sleep=lambda s: None) == VALID
+
+
+def test_partly_covered_outlines_keep_their_uncovered_rest():
+    elements = [
+        way(1, box(0, 0, 60, 40), building="yes", **{"building:levels": "5"}),
+        way(2, box(0, 0, 20, 40), **{"building:part": "yes", "height": "120"}),
+    ]
+    features = {f["id"]: f for f in build_features(elements, 1.5)}
+    assert features["w1"]["properties"]["hide_3d"] is True
+    rest = features["w1-rest"]
+    assert rest["properties"]["render_height"] == 18.3
+    assert rest["properties"]["rest_of"] == "w1"
+    assert "hide_3d" not in rest["properties"]
+    rest_area = transform(TO_METRES, shape(rest["geometry"])).area
+    assert 1100 < rest_area < 1600
+    part_area = transform(TO_METRES, shape(features["w2"]["geometry"])).area
+    overlap = transform(TO_METRES, shape(rest["geometry"])).intersection(transform(TO_METRES, shape(features["w2"]["geometry"]))).area
+    assert overlap < 0.01 * part_area
+
+
+def test_fully_covered_outlines_have_no_rest():
+    elements = [
+        way(1, box(0, 0, 40, 40), building="yes", height="10"),
+        way(2, box(0, 0, 40, 40), **{"building:part": "yes", "height": "60"}),
+    ]
+    ids = {f["id"] for f in build_features(elements, 1.5)}
+    assert "w1-rest" not in ids
