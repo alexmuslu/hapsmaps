@@ -160,6 +160,11 @@ def load_buildings(conn, region, raw_path, geojson_path):
     return {"elements": len(elements), **changes}
 
 
+def has_snapshot_since(conn, region, day):
+    row = conn.execute("SELECT 1 FROM buildings.osm_snapshots WHERE region = %s AND snapshot >= %s", (region, day)).fetchone()
+    return row is not None
+
+
 def report(label, result):
     if result is None:
         print(f"{label}: already loaded, skipped")
@@ -170,17 +175,24 @@ def report(label, result):
 def main():
     parser = argparse.ArgumentParser(description="Load the local Overture and OpenStreetMap extracts into PostgreSQL.")
     parser.add_argument("--region", default="auckland_cbd")
+    parser.add_argument("--snapshot-this-month", action="store_true", help="print true if the database already has a building snapshot from this month")
     args = parser.parse_args()
+    if args.snapshot_this_month:
+        with connect() as conn:
+            print("true" if has_snapshot_since(conn, args.region, datetime.date.today().replace(day=1)) else "false")
+        return
     region = load_region(args.region)
     release = region["release"]
     full_path = OVERTURE_DIR / FULL_DIR / f"{args.region}_{release}.parquet"
     places_path = OVERTURE_DIR / f"{args.region}_{release}.parquet"
     raw_path = latest_raw(args.region)
-    if raw_path is None:
-        raise FileNotFoundError(f"No OpenStreetMap extract for {args.region}; run hapsmaps.buildings first")
+    geojson_path = BUILDINGS_DIR / f"{args.region}.geojson"
     with connect() as conn:
         report(f"Overture {release}", load_overture(conn, args.region, release, full_path, places_path))
-        report(f"OpenStreetMap {snapshot_date(raw_path)}", load_buildings(conn, args.region, raw_path, BUILDINGS_DIR / f"{args.region}.geojson"))
+        if raw_path is None or not geojson_path.exists():
+            print("OpenStreetMap: no new extract, keeping the snapshot in the database")
+        else:
+            report(f"OpenStreetMap {snapshot_date(raw_path)}", load_buildings(conn, args.region, raw_path, geojson_path))
 
 
 if __name__ == "__main__":

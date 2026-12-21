@@ -124,17 +124,6 @@ jobs:
         if: steps.overture.outputs.cache-hit != 'true'
         working-directory: etl
         run: python -m hapsmaps.overture --region "$REGION"
-      - name: Read building data month
-        id: month
-        run: echo "value=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
-      - name: Restore OpenStreetMap buildings
-        uses: actions/cache@v6
-        with:
-          path: data/osm
-          key: osm-buildings-${{ env.REGION }}-${{ steps.month.outputs.value }}
-      - name: Build buildings
-        working-directory: etl
-        run: python -m hapsmaps.buildings --region "$REGION"
       - name: Sign in to Azure
         uses: azure/login@v3
         with:
@@ -152,6 +141,24 @@ jobs:
       - name: Apply database migrations
         working-directory: etl
         run: python -m hapsmaps.db migrate
+      - name: Read building data month
+        id: month
+        run: echo "value=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+      - name: Check building snapshot
+        id: snapshot
+        working-directory: etl
+        run: echo "fresh=$(python -m hapsmaps.load --region "$REGION" --snapshot-this-month)" >> "$GITHUB_OUTPUT"
+      - name: Restore OpenStreetMap buildings
+        if: steps.snapshot.outputs.fresh != 'true'
+        uses: actions/cache@v6
+        with:
+          path: data/osm
+          key: osm-buildings-${{ env.REGION }}-${{ steps.month.outputs.value }}
+      - name: Build buildings
+        if: steps.snapshot.outputs.fresh != 'true'
+        continue-on-error: true
+        working-directory: etl
+        run: python -m hapsmaps.buildings --region "$REGION"
       - name: Load data into the database
         working-directory: etl
         run: python -m hapsmaps.load --region "$REGION"

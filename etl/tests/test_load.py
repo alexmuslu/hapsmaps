@@ -5,7 +5,7 @@ import shapely
 from shapely.geometry import Point
 
 from hapsmaps.db import connect, migrate
-from hapsmaps.load import load_buildings, load_overture, plain, row_hash, snapshot_date
+from hapsmaps.load import has_snapshot_since, load_buildings, load_overture, plain, row_hash, snapshot_date
 
 REGION = "test_region"
 
@@ -120,3 +120,14 @@ def test_buildings_snapshots_build_scd2_history(database_url, tmp_path):
         ).fetchall()
         assert rows == [("w1", "12", "MULTIPOLYGON"), ("w3", "5", "MULTIPOLYGON")]
         assert conn.execute("SELECT count(*) FROM buildings.osm_elements").fetchone()[0] == 4
+
+
+def test_snapshot_check_looks_at_the_given_month(database_url, tmp_path):
+    import datetime
+
+    with connect(database_url) as conn:
+        migrate(conn)
+        assert has_snapshot_since(conn, REGION, datetime.date(2026, 12, 1)) is False
+        load_buildings(conn, REGION, *osm_files(tmp_path, "2026-12-19", [feature("w1", 10)]))
+        assert has_snapshot_since(conn, REGION, datetime.date(2026, 12, 1)) is True
+        assert has_snapshot_since(conn, REGION, datetime.date(2027, 1, 1)) is False
