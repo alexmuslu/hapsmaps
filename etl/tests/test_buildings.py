@@ -163,6 +163,9 @@ class FakeResponse:
         return self.payload
 
 
+VALID = b'{"elements": [{"type": "way", "id": 1}]}'
+
+
 def test_download_falls_back_to_next_endpoint():
     calls = []
 
@@ -170,9 +173,9 @@ def test_download_falls_back_to_next_endpoint():
         calls.append(request.full_url)
         if request.full_url == "https://a.example/api":
             raise urllib.error.URLError(OSError(101, "Network is unreachable"))
-        return FakeResponse(b"{}")
+        return FakeResponse(VALID)
 
-    assert download("q", urls=("https://a.example/api", "https://b.example/api"), opener=opener, sleep=lambda s: None) == b"{}"
+    assert download("q", urls=("https://a.example/api", "https://b.example/api"), opener=opener, sleep=lambda s: None) == VALID
     assert calls == ["https://a.example/api", "https://b.example/api"]
 
 
@@ -188,3 +191,16 @@ def test_download_retries_then_raises():
         download("q", urls=("https://a.example/api", "https://b.example/api"), attempts=2, wait=5, opener=opener, sleep=waits.append)
     assert len(calls) == 4
     assert waits == [5]
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [b"<html>rate limited</html>", b'{"elements": []}', b'{"elements": [], "remark": "runtime error: timeout"}'],
+)
+def test_download_skips_invalid_responses(payload):
+    responses = {"https://a.example/api": payload, "https://b.example/api": VALID}
+
+    def opener(request, timeout):
+        return FakeResponse(responses[request.full_url])
+
+    assert download("q", urls=tuple(responses), opener=opener, sleep=lambda s: None) == VALID

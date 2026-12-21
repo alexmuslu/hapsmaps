@@ -45,6 +45,17 @@ def overpass_query(region):
     )
 
 
+def check_payload(payload):
+    try:
+        data = json.loads(payload)
+    except ValueError:
+        raise ValueError(f"not JSON: {payload[:200]!r}") from None
+    elements = data.get("elements") if isinstance(data, dict) else None
+    if not elements:
+        remark = data.get("remark", "") if isinstance(data, dict) else ""
+        raise ValueError(f"no elements in response {remark}".strip())
+
+
 def download(query, urls=OVERPASS_URLS, attempts=FETCH_ATTEMPTS, wait=RETRY_SECONDS, opener=urllib.request.urlopen, sleep=time.sleep):
     body = urllib.parse.urlencode({"data": query}).encode()
     errors = []
@@ -53,8 +64,11 @@ def download(query, urls=OVERPASS_URLS, attempts=FETCH_ATTEMPTS, wait=RETRY_SECO
             request = urllib.request.Request(url, data=body, headers={"User-Agent": USER_AGENT})
             try:
                 with opener(request, timeout=300) as response:
-                    return response.read()
-            except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
+                    payload = response.read()
+                check_payload(payload)
+                print(f"Overpass response from {url}: {len(payload) / 1024:.0f} KiB")
+                return payload
+            except (urllib.error.URLError, TimeoutError, ConnectionError, ValueError) as error:
                 errors.append(f"{url}: {error}")
                 print(f"Overpass request failed: {url}: {error}")
         if attempt < attempts - 1:
