@@ -131,3 +131,18 @@ def test_snapshot_check_looks_at_the_given_month(database_url, tmp_path):
         load_buildings(conn, REGION, *osm_files(tmp_path, "2026-12-19", [feature("w1", 10)]))
         assert has_snapshot_since(conn, REGION, datetime.date(2026, 12, 1)) is True
         assert has_snapshot_since(conn, REGION, datetime.date(2027, 1, 1)) is False
+
+
+def test_failed_quality_check_leaves_the_database_untouched(database_url, tmp_path):
+    import pytest
+
+    from hapsmaps.quality import QualityError
+
+    bounds = {"min_lon": 174.75, "max_lon": 174.78, "min_lat": -36.87, "max_lat": -36.83}
+    with connect(database_url) as conn:
+        migrate(conn)
+        load_overture(conn, REGION, "2026-11-01.0", *release_files(tmp_path, "1", [place(f"p{i}", f"P{i}") for i in range(10)]), bounds)
+        with pytest.raises(QualityError, match="below the current"):
+            load_overture(conn, REGION, "2026-12-01.0", *release_files(tmp_path, "2", [place("p0", "P0")]), bounds)
+        assert conn.execute("SELECT count(*) FROM places.overture_releases").fetchone()[0] == 1
+        assert len(current_places(conn)) == 10

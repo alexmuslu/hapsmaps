@@ -13,6 +13,7 @@ from hapsmaps.buildings import OUTPUT_DIR as BUILDINGS_DIR
 from hapsmaps.buildings import latest_raw
 from hapsmaps.db import connect
 from hapsmaps.overture import FULL_DIR, load_region
+from hapsmaps.quality import check_buildings, check_places
 from hapsmaps.overture import OUTPUT_DIR as OVERTURE_DIR
 
 PLACE_COLUMNS = [
@@ -88,11 +89,18 @@ def apply_scd2(conn, table, key_column, region, current, valid_from, insert_sql,
     return {"added": len(added), "changed": len(changed), "removed": len(gone), "unchanged": len(existing) - len(gone) - len(changed)}
 
 
-def load_overture(conn, region, release, full_path, places_path):
+def current_count(conn, table, region):
+    return conn.execute(f"SELECT count(*) FROM {table} WHERE region = %s AND valid_to IS NULL", (region,)).fetchone()[0]
+
+
+def load_overture(conn, region, release, full_path, places_path, bounds=None):
     with conn.transaction():
         if already_loaded(conn, "SELECT 1 FROM places.overture_releases WHERE region = %s AND release = %s", (region, release)):
             return None
         records = read_parquet(full_path)
+        place_rows = read_parquet(places_path)
+        if bounds is not None:
+            check_places(place_rows, bounds, current_count(conn, "places.places", region))
         conn.execute(
             "INSERT INTO places.overture_releases (region, release, record_count) VALUES (%s, %s, %s)",
             (region, release, len(records)),
@@ -102,7 +110,7 @@ def load_overture(conn, region, release, full_path, places_path):
                 for record in records:
                     copy.write_row((region, release, record["id"], json.dumps(plain(record), ensure_ascii=False)))
         current = {}
-        for row in read_parquet(places_path):
+        for row in place_rows:
             values = {column: plain(row.get(column)) for column in PLACE_COLUMNS}
             values["lon"], values["lat"] = row["lon"], row["lat"]
             current[row["id"]] = {"id": row["id"], **values, "row_hash": row_hash(values)}
@@ -136,6 +144,8 @@ def load_buildings(conn, region, raw_path, geojson_path):
             return None
         payload = json.loads(Path(raw_path).read_text())
         elements = payload.get("elements", [])
+        features = json.loads(Path(geojson_path).read_text())["features"]
+        check_buildings(features, current_count(conn, "buildings.buildings", region))
         conn.execute(
             "INSERT INTO buildings.osm_snapshots (region, snapshot, osm_timestamp, element_count) VALUES (%s, %s, %s, %s)",
             (region, snapshot, payload.get("osm3s", {}).get("timestamp_osm_base"), len(elements)),
@@ -145,7 +155,7 @@ def load_buildings(conn, region, raw_path, geojson_path):
                 for element in elements:
                     copy.write_row((region, snapshot, f"{element['type'][0]}{element['id']}", json.dumps(element, ensure_ascii=False)))
         current = {}
-        for feature in json.loads(Path(geojson_path).read_text())["features"]:
+        for feature in features:
             values = {"properties": feature["properties"], "geometry": feature["geometry"]}
             current[feature["id"]] = {"id": feature["id"], **values, "row_hash": row_hash(values)}
 
@@ -188,7 +198,7 @@ def main():
     raw_path = latest_raw(args.region)
     geojson_path = BUILDINGS_DIR / f"{args.region}.geojson"
     with connect() as conn:
-        report(f"Overture {release}", load_overture(conn, args.region, release, full_path, places_path))
+        report(f"Overture {release}", load_overture(conn, args.region, release, full_path, places_path, region))
         if raw_path is None or not geojson_path.exists():
             print("OpenStreetMap: no new extract, keeping the snapshot in the database")
         else:

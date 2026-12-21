@@ -33,12 +33,12 @@ def test_exported_buildings_keep_ids_properties_and_shapes(database_url, tmp_pat
     with connect(database_url) as conn:
         migrate(conn)
         load_buildings(conn, REGION, *osm_files(tmp_path, "2026-12-01", [feature("w1", 10), feature("w2", 20, 0.001)]))
-        load_buildings(conn, REGION, *osm_files(tmp_path, "2027-01-01", [feature("w1", 12)]))
+        load_buildings(conn, REGION, *osm_files(tmp_path, "2027-01-01", [feature("w1", 12), feature("w3", 5, 0.002)]))
         output = tmp_path / "buildings.geojson"
         metadata = export_buildings(conn, REGION, output)
     assert metadata["snapshot"] == "2027-01-01"
-    assert metadata["count"] == 1
-    [exported] = json.loads(output.read_text())["features"]
+    assert metadata["count"] == 2
+    exported = json.loads(output.read_text())["features"][0]
     assert exported["id"] == "w1"
     assert exported["properties"]["render_height"] == 12
     assert exported["geometry"]["type"] == "MultiPolygon"
