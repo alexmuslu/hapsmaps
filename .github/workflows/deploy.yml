@@ -145,7 +145,7 @@ jobs:
         id: firewall
         run: |
           ip=$(curl -fsS https://api.ipify.org)
-          az postgres flexible-server firewall-rule create -g "$DB_RESOURCE_GROUP" -n "$DB_SERVER" -r "$DB_FIREWALL_RULE" --start-ip-address "$ip" --end-ip-address "$ip" -o none
+          az postgres flexible-server firewall-rule create -g "$DB_RESOURCE_GROUP" -s "$DB_SERVER" -n "$DB_FIREWALL_RULE" --start-ip-address "$ip" --end-ip-address "$ip" -o none
           token=$(az account get-access-token --resource-type oss-rdbms --query accessToken -o tsv)
           echo "::add-mask::$token"
           echo "PGPASSWORD=$token" >> "$GITHUB_ENV"
@@ -163,7 +163,7 @@ jobs:
         run: python -m hapsmaps.pins --region "$REGION" --parquet "../data/db/${REGION}_${{ steps.release.outputs.value }}.parquet"
       - name: Close database firewall
         if: always() && steps.firewall.outcome != 'skipped'
-        run: az postgres flexible-server firewall-rule delete -g "$DB_RESOURCE_GROUP" -n "$DB_SERVER" -r "$DB_FIREWALL_RULE" --yes -o none
+        run: az postgres flexible-server firewall-rule delete -g "$DB_RESOURCE_GROUP" -s "$DB_SERVER" -n "$DB_FIREWALL_RULE" --yes -o none
       - name: Build site
         working-directory: web
         run: npm ci && npm run build
