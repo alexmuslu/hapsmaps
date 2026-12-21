@@ -49,7 +49,10 @@ jobs:
         run: npm ci && npm test
       - name: Terraform checks
         working-directory: infra
-        run: terraform fmt -check && terraform init -backend=false -input=false && terraform validate
+        run: terraform fmt -check -recursive && terraform init -backend=false -input=false && terraform validate
+      - name: Terraform checks (database)
+        working-directory: infra/database
+        run: terraform init -backend=false -input=false && terraform validate
 
   deploy:
     needs: test
