@@ -3,8 +3,10 @@ import { mapConfig } from "../src/config/map.js";
 import {
   allPolygons,
   buildingLayer,
+  capLayers,
   containsPoint,
   emptyImage,
+  hideStyleBuildings,
   highlightFeature,
   interiorPoint,
   labelLayerId,
@@ -13,6 +15,7 @@ import {
   selectedBuildingLayer,
   selectedBuildingSource,
   selectBuilding,
+  shopLayer,
 } from "../src/scripts/layers.js";
 
 const square = (x0, y0, size) => [
@@ -44,27 +47,67 @@ describe("labelLayerId", () => {
 describe("buildingLayer", () => {
   const layer = buildingLayer(mapConfig.buildings);
 
-  it("extrudes OpenMapTiles buildings", () => {
+  it("extrudes our own building footprints", () => {
     expect(layer.type).toBe("fill-extrusion");
-    expect(layer.source).toBe("openmaptiles");
-    expect(layer["source-layer"]).toBe("building");
+    expect(layer.source).toBe("haps-buildings");
+    expect(layer["source-layer"]).toBeUndefined();
   });
 
-  it("uses render heights with a zero fallback", () => {
+  it("uses render heights with a zero fallback and starts above the shop row", () => {
     expect(layer.paint["fill-extrusion-height"]).toEqual(["coalesce", ["get", "render_height"], 0]);
-    expect(layer.paint["fill-extrusion-base"]).toEqual(["coalesce", ["get", "render_min_height"], 0]);
+    expect(layer.paint["fill-extrusion-base"]).toEqual(["max", ["coalesce", ["get", "render_min_height"], 0], mapConfig.buildings.shopHeight]);
   });
 
   it("uses the configured opacity", () => {
     expect(layer.paint["fill-extrusion-opacity"]).toBe(mapConfig.buildings.opacity);
   });
 
-  it("paints every building in the base colour", () => {
+  it("dresses buildings in concrete below the glass height and in glass from it up", () => {
     expect(layer.paint["fill-extrusion-color"]).toBe(mapConfig.buildings.color);
+    expect(layer.paint["fill-extrusion-pattern"]).toEqual(["case", [">=", ["coalesce", ["get", "render_height"], 0], mapConfig.buildings.glassMinHeight], "building-glass", "building-concrete"]);
   });
 
   it("hides outlines whose building parts are drawn instead", () => {
-    expect(layer.filter).toEqual(["!", ["to-boolean", ["get", "hide_3d"]]]);
+    expect(layer.filter[1]).toEqual(["!", ["to-boolean", ["get", "hide_3d"]]]);
+  });
+});
+
+describe("shopLayer", () => {
+  const layer = shopLayer({ ...mapConfig.buildings, shopHeight: 12 });
+
+  it("draws the bottom metres of every building as a shop row", () => {
+    expect(layer.id).toBe("buildings-shop");
+    expect(layer.paint["fill-extrusion-pattern"]).toBe("building-shop");
+    expect(layer.paint["fill-extrusion-height"]).toEqual(["min", ["coalesce", ["get", "render_height"], 0], 12]);
+    expect(layer.filter[2]).toEqual(["<", ["coalesce", ["get", "render_min_height"], 0], 12]);
+  });
+});
+
+describe("hideStyleBuildings", () => {
+  it("lists the base style's own building layers", () => {
+    expect(hideStyleBuildings([{ id: "building", "source-layer": "building" }, { id: "road", "source-layer": "transportation" }])).toEqual(["building"]);
+  });
+});
+
+describe("capLayers", () => {
+  const b = mapConfig.buildings;
+  const [rim, roof] = capLayers({ ...b, prefix: "buildings" });
+
+  it("puts a light rim and a dark roof on top of each building", () => {
+    expect(rim.id).toBe("buildings-rim");
+    expect(rim.paint["fill-extrusion-color"]).toBe(b.rimColor);
+    expect(rim.paint["fill-extrusion-base"]).toEqual(["+", ["coalesce", ["get", "render_height"], 0], 0]);
+    expect(roof.paint["fill-extrusion-color"]).toBe(b.roofColor);
+    expect(roof.paint["fill-extrusion-height"]).toEqual(["+", ["coalesce", ["get", "render_height"], 0], b.rimHeight + b.roofThickness]);
+  });
+
+  it("keeps coloured buildings above the caps so their roofs stay coloured", () => {
+    expect(b.filteredLift).toBeGreaterThan(b.rimHeight + b.roofThickness);
+    expect(b.selectedLift).toBeGreaterThan(b.filteredLift);
+  });
+
+  it("drops the source layer for GeoJSON sources", () => {
+    expect(capLayers({ ...b, prefix: "x", source: "building-fillers", sourceLayer: null })[0]["source-layer"]).toBeUndefined();
   });
 });
 
@@ -74,7 +117,7 @@ describe("selectedBuildingLayer", () => {
   it("extrudes the selected footprint in its group colour from its own GeoJSON source", () => {
     expect(layer.source).toBe("selected-building");
     expect(layer.paint["fill-extrusion-color"]).toEqual(["coalesce", ["get", "color"], mapConfig.buildings.selectedColor]);
-    expect(layer.paint["fill-extrusion-height"]).toEqual(["+", ["coalesce", ["get", "render_height"], 0], 0.4]);
+    expect(layer.paint["fill-extrusion-height"]).toEqual(["+", ["coalesce", ["get", "render_height"], 0], mapConfig.buildings.selectedLift]);
   });
 
   it("starts with an empty selection", () => {

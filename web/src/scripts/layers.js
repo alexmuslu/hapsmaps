@@ -1,3 +1,5 @@
+import { SHOP_IMAGE, patternByHeight } from "./skin.js";
+
 export function labelLayerId(layers) {
   const lastShapeIndex = layers.findLastIndex((layer) => layer.type !== "symbol");
   return layers.slice(lastShapeIndex + 1).find((layer) => layer.type === "symbol")?.id;
@@ -8,28 +10,69 @@ const BASE = ["coalesce", ["get", "render_min_height"], 0];
 
 export const VISIBLE_BUILDINGS = ["!", ["to-boolean", ["get", "hide_3d"]]];
 
-export function buildingLayer({ source, sourceLayer, color, opacity, minZoom }) {
+export function capLayers({ prefix, source, sourceLayer, filter, minZoom, rimColor, rimHeight, roofColor, roofThickness, height = HEIGHT }) {
+  const slab = (id, color, from, to) => ({
+    id,
+    type: "fill-extrusion",
+    source,
+    ...(sourceLayer ? { "source-layer": sourceLayer } : {}),
+    ...(filter ? { filter } : {}),
+    minzoom: minZoom,
+    paint: {
+      "fill-extrusion-color": color,
+      "fill-extrusion-base": ["+", height, from],
+      "fill-extrusion-height": ["+", height, to],
+      "fill-extrusion-opacity": 1,
+    },
+  });
+  return [slab(`${prefix}-rim`, rimColor, 0, rimHeight), slab(`${prefix}-roof`, roofColor, rimHeight, rimHeight + roofThickness)];
+}
+
+export function buildingLayer({ source, sourceLayer, color, opacity, minZoom, glassMinHeight, shopHeight = 0 }) {
   return {
     id: "buildings-3d",
     type: "fill-extrusion",
     source,
-    "source-layer": sourceLayer,
+    ...(sourceLayer ? { "source-layer": sourceLayer } : {}),
     minzoom: minZoom,
-    filter: VISIBLE_BUILDINGS,
+    filter: ["all", VISIBLE_BUILDINGS, [">", HEIGHT, shopHeight]],
     paint: {
       "fill-extrusion-color": color,
+      "fill-extrusion-pattern": patternByHeight(HEIGHT, glassMinHeight),
       "fill-extrusion-height": HEIGHT,
+      "fill-extrusion-base": ["max", BASE, shopHeight],
+      "fill-extrusion-opacity": opacity,
+    },
+  };
+}
+
+export function shopLayer({ source, sourceLayer, color, opacity, minZoom, shopHeight = 0 }) {
+  return {
+    id: "buildings-shop",
+    type: "fill-extrusion",
+    source,
+    ...(sourceLayer ? { "source-layer": sourceLayer } : {}),
+    minzoom: minZoom,
+    filter: ["all", VISIBLE_BUILDINGS, ["<", BASE, shopHeight]],
+    paint: {
+      "fill-extrusion-color": color,
+      "fill-extrusion-pattern": SHOP_IMAGE,
+      "fill-extrusion-height": ["min", HEIGHT, shopHeight],
       "fill-extrusion-base": BASE,
       "fill-extrusion-opacity": opacity,
     },
   };
 }
 
+export function hideStyleBuildings(layers, sourceLayer = "building") {
+  return layers.filter((layer) => layer["source-layer"] === sourceLayer).map((layer) => layer.id);
+}
+
 export function selectedBuildingSource() {
   return { type: "geojson", data: { type: "FeatureCollection", features: [] } };
 }
 
-export function selectedBuildingLayer({ selectedColor, minZoom }) {
+export function selectedBuildingLayer({ selectedColor, selectedLift, minZoom }) {
   return {
     id: "buildings-selected",
     type: "fill-extrusion",
@@ -37,9 +80,9 @@ export function selectedBuildingLayer({ selectedColor, minZoom }) {
     minzoom: minZoom,
     paint: {
       "fill-extrusion-color": ["coalesce", ["get", "color"], selectedColor],
-      "fill-extrusion-height": ["+", HEIGHT, 0.4],
+      "fill-extrusion-height": ["+", HEIGHT, selectedLift],
       "fill-extrusion-base": BASE,
-      "fill-extrusion-opacity": 0.95,
+      "fill-extrusion-opacity": 1,
     },
   };
 }
@@ -48,7 +91,7 @@ export function filteredBuildingSource() {
   return { type: "geojson", data: { type: "FeatureCollection", features: [] } };
 }
 
-export function filteredBuildingLayer({ minZoom }) {
+export function filteredBuildingLayer({ filteredLift, minZoom }) {
   return {
     id: "buildings-filtered",
     type: "fill-extrusion",
@@ -56,9 +99,9 @@ export function filteredBuildingLayer({ minZoom }) {
     minzoom: minZoom,
     paint: {
       "fill-extrusion-color": ["get", "color"],
-      "fill-extrusion-height": ["+", HEIGHT, 0.2],
+      "fill-extrusion-height": ["+", HEIGHT, filteredLift],
       "fill-extrusion-base": BASE,
-      "fill-extrusion-opacity": 0.85,
+      "fill-extrusion-opacity": 1,
     },
   };
 }

@@ -148,7 +148,7 @@ export function bindInteractions(map, { buildings }, { onSelect = () => {}, onCl
       clear();
       return;
     }
-    const hit = map.queryRenderedFeatures(event.point, { layers: ["buildings-3d", "buildings-filler"] })[0];
+    const hit = map.queryRenderedFeatures(event.point, { layers: ["buildings-3d", "buildings-shop", "buildings-filler"] })[0];
     const features = hit ? footprints() : [];
     const target =
       hit?.layer.id === "buildings-filler"
@@ -161,7 +161,7 @@ export function bindInteractions(map, { buildings }, { onSelect = () => {}, onCl
     if (anchors.length > 0) refresh();
   });
 
-  for (const layer of ["buildings-3d", "buildings-filler", "buildings-selected"]) {
+  for (const layer of ["buildings-3d", "buildings-shop", "buildings-filler", "buildings-selected"]) {
     map.on("mouseenter", layer, () => {
       map.getCanvas().style.cursor = "pointer";
     });

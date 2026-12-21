@@ -3,6 +3,8 @@ REPO="alexmuslu/hapsmaps"
 OIDC_SUBJECT="repo:alexmuslu@114982817/hapsmaps@1499540296"
 LOCATION="newzealandnorth"
 RG="rg-hapsmaps-tfstate"
+DB_RG="rg-hapsmaps"
+DB_SKU="Standard_B1ms"
 ACCOUNT="sthapsmapstfstate"
 CONTAINER="tfstate"
 APP="github-hapsmaps"
@@ -110,8 +112,63 @@ github_phase() {
   printf '\033[32m✓ github done\033[0m\n'
 }
 
+database_phase() {
+  TOTAL=6
+  step "azure account"
+  az account show --query "{subscription:name, id:id}" -o table || fail "not logged in"
+  step "postgresql provider"
+  az provider register -n Microsoft.DBforPostgreSQL --wait || fail "provider"
+  step "$DB_SKU in $LOCATION"
+  az postgres flexible-server list-skus -l "$LOCATION" -o json 2>/dev/null | grep -q "\"$DB_SKU\"" || fail "$DB_SKU not offered in $LOCATION"
+  step "resource group $DB_RG"
+  az group create -n "$DB_RG" -l "$LOCATION" --tags project=hapsmaps -o none || fail "resource group"
+  step "federated credential database"
+  APP_ID=$(az ad app list --display-name "$APP" --query "[0].appId" -o tsv) || fail "app lookup"
+  [ -n "$APP_ID" ] || fail "app $APP not found, run bootstrap.sh azure first"
+  SP_ID=$(az ad sp show --id "$APP_ID" --query id -o tsv) || fail "service principal id"
+  name="github-database"
+  subject="$OIDC_SUBJECT:environment:database"
+  params="{\"name\":\"$name\",\"issuer\":\"https://token.actions.githubusercontent.com\",\"subject\":\"$subject\",\"audiences\":[\"api://AzureADTokenExchange\"]}"
+  current=$(az ad app federated-credential list --id "$APP_ID" --query "[?name=='$name'].subject" -o tsv) || fail "credential lookup"
+  if [ -z "$current" ]; then
+    az ad app federated-credential create --id "$APP_ID" -o none --parameters "$params" || fail "federated credential database"
+  fi
+  step "contributor on $DB_RG"
+  SCOPE=$(az group show -n "$DB_RG" --query id -o tsv) || fail "scope"
+  has=$(az role assignment list --assignee "$SP_ID" --scope "$SCOPE" --role "Contributor" --query "length(@)" -o tsv) || fail "role lookup"
+  if [ "$has" = "0" ]; then
+    az role assignment create --assignee-object-id "$SP_ID" --assignee-principal-type ServicePrincipal \
+      --role "Contributor" --scope "$SCOPE" -o none || fail "role"
+  fi
+  ADMIN_ID=$(az ad signed-in-user show --query id -o tsv) || fail "signed-in user"
+  ADMIN_NAME=$(az ad signed-in-user show --query userPrincipalName -o tsv) || fail "signed-in user name"
+  printf '\033[32m✓ database azure done: %s in %s\033[0m\n' "$DB_RG" "$LOCATION"
+  printf 'next, in WSL:\nbash infra/bootstrap.sh database-github %s %s\n' "$ADMIN_ID" "$ADMIN_NAME"
+}
+
+database_github_phase() {
+  TOTAL=3
+  [ $# -eq 2 ] || fail "usage: bootstrap.sh database-github <admin-object-id> <admin-principal-name>"
+  step "environment database"
+  gh api -X PUT "repos/$REPO/environments/database" -F "deployment_branch_policy[protected_branches]=false" \
+    -F "deployment_branch_policy[custom_branch_policies]=true" --silent || fail "environment database"
+  step "branch policies"
+  for policy in branch:main 'branch:v*' 'tag:v*.*.*.0'; do
+    kind="${policy%%:*}"
+    pattern="${policy#*:}"
+    gh api "repos/$REPO/environments/database/deployment-branch-policies" --jq ".branch_policies[] | select(.type == \"$kind\") | .name" | grep -qxF "$pattern" \
+      || gh api -X POST "repos/$REPO/environments/database/deployment-branch-policies" -f name="$pattern" -f type="$kind" --silent || fail "$kind policy $pattern"
+  done
+  step "variables"
+  gh variable set PG_ADMIN_OBJECT_ID -R "$REPO" -e database -b "$1" || fail "variable admin object id"
+  gh variable set PG_ADMIN_NAME -R "$REPO" -e database -b "$2" || fail "variable admin name"
+  printf '\033[32m✓ database github done\033[0m\n'
+}
+
 case "$PHASE" in
   azure) azure_phase ;;
   github) shift; github_phase "$@" ;;
-  *) fail "usage: bootstrap.sh azure | bootstrap.sh github <client-id> <tenant-id> <subscription-id>" ;;
+  database) database_phase ;;
+  database-github) shift; database_github_phase "$@" ;;
+  *) fail "usage: bootstrap.sh azure | github <client-id> <tenant-id> <subscription-id> | database | database-github <admin-object-id> <admin-principal-name>" ;;
 esac

@@ -8,3 +8,4 @@ min_confidence = 0.7
 release = "2026-12-16.0"
 max_source_age_months = 12
 excluded_only_sources = ["Foursquare"]
+shrink_metres = 1.5

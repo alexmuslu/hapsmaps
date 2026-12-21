@@ -123,10 +123,11 @@ def build_pins(region_key, parquet_path, min_confidence, output_path, max_age_mo
 def main():
     parser = argparse.ArgumentParser(description="Build the map pin GeoJSON from the latest Overture extract.")
     parser.add_argument("--region", default="auckland_cbd")
+    parser.add_argument("--parquet", type=Path, help="places parquet to read instead of the latest Overture extract")
     args = parser.parse_args()
 
     region = load_region(args.region)
-    parquet_path = find_parquet(args.region)
+    parquet_path = args.parquet or find_parquet(args.region)
     output_path = PINS_DIR / f"{args.region}.geojson"
     metadata = build_pins(
         args.region,

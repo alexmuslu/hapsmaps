@@ -1,3 +1,4 @@
+import { patternByHeight } from "./skin.js";
 import { containsPoint, interiorPoint } from "./layers.js";
 
 const GROUND_METRES = 0.5;
@@ -20,7 +21,7 @@ export function fillerSource() {
   return { type: "geojson", data: { type: "FeatureCollection", features: [] } };
 }
 
-export function fillerLayer({ color, opacity, minZoom }) {
+export function fillerLayer({ color, opacity, minZoom, glassMinHeight }) {
   return {
     id: "buildings-filler",
     type: "fill-extrusion",
@@ -28,6 +29,7 @@ export function fillerLayer({ color, opacity, minZoom }) {
     minzoom: minZoom,
     paint: {
       "fill-extrusion-color": color,
+      "fill-extrusion-pattern": patternByHeight(["get", "render_height"], glassMinHeight),
       "fill-extrusion-height": ["get", "render_height"],
       "fill-extrusion-base": ["get", "render_min_height"],
       "fill-extrusion-opacity": opacity,

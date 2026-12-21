@@ -6,6 +6,9 @@ on:
     tags: ["v[0-9]+.[0-9]+.[0-9]+.0"]
   pull_request:
     branches: [main]
+  schedule:
+    - cron: "17 14 1 * *"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -23,6 +26,19 @@ env:
 jobs:
   test:
     runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgis/postgis:18-3.6
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      HAPSMAPS_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -49,11 +65,14 @@ jobs:
         run: npm ci && npm test
       - name: Terraform checks
         working-directory: infra
-        run: terraform fmt -check && terraform init -backend=false -input=false && terraform validate
+        run: terraform fmt -check -recursive && terraform init -backend=false -input=false && terraform validate
+      - name: Terraform checks (database)
+        working-directory: infra/database
+        run: terraform init -backend=false -input=false && terraform validate
 
   deploy:
     needs: test
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag')
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag')
     runs-on: ubuntu-24.04
     environment:
       name: ${{ github.ref_name == 'main' && 'prod' || 'dev' }}
@@ -73,6 +92,10 @@ jobs:
       TF_VAR_environment: ${{ github.ref_name == 'main' && 'prod' || 'dev' }}
       TF_VAR_account_id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       TF_VAR_zone_id: ${{ secrets.CLOUDFLARE_ZONE_ID }}
+      DB_RESOURCE_GROUP: rg-hapsmaps
+      DB_SERVER: psql-hapsmaps
+      DB_FIREWALL_RULE: gha-${{ github.run_id }}-${{ github.run_attempt }}
+      HAPSMAPS_DATABASE_URL: host=psql-hapsmaps.postgres.database.azure.com port=5432 dbname=hapsmaps_${{ github.ref_name == 'main' && 'prod' || 'dev' }} user=github-hapsmaps sslmode=require
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -104,9 +127,53 @@ jobs:
         if: steps.overture.outputs.cache-hit != 'true'
         working-directory: etl
         run: python -m hapsmaps.overture --region "$REGION"
+      - name: Sign in to Azure
+        uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Open database firewall for this runner
+        id: firewall
+        run: |
+          ip=$(curl -fsS https://api.ipify.org)
+          az postgres flexible-server firewall-rule create -g "$DB_RESOURCE_GROUP" -s "$DB_SERVER" -n "$DB_FIREWALL_RULE" --start-ip-address "$ip" --end-ip-address "$ip" -o none
+          token=$(az account get-access-token --resource-type oss-rdbms --query accessToken -o tsv)
+          echo "::add-mask::$token"
+          echo "PGPASSWORD=$token" >> "$GITHUB_ENV"
+      - name: Apply database migrations
+        working-directory: etl
+        run: python -m hapsmaps.db migrate
+      - name: Read building data month
+        id: month
+        run: echo "value=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+      - name: Check building snapshot
+        id: snapshot
+        working-directory: etl
+        run: echo "fresh=$(python -m hapsmaps.load --region "$REGION" --snapshot-this-month)" >> "$GITHUB_OUTPUT"
+      - name: Restore OpenStreetMap buildings
+        if: steps.snapshot.outputs.fresh != 'true'
+        uses: actions/cache@v6
+        with:
+          path: data/osm
+          key: osm-buildings-${{ env.REGION }}-${{ steps.month.outputs.value }}
+      - name: Build buildings
+        if: steps.snapshot.outputs.fresh != 'true'
+        continue-on-error: true
+        working-directory: etl
+        run: python -m hapsmaps.buildings --region "$REGION"
+      - name: Load data into the database
+        working-directory: etl
+        run: python -m hapsmaps.load --region "$REGION"
+      - name: Export map data from the database
+        working-directory: etl
+        run: python -m hapsmaps.export --region "$REGION"
       - name: Build pins
         working-directory: etl
-        run: python -m hapsmaps.pins --region "$REGION"
+        run: python -m hapsmaps.pins --region "$REGION" --parquet "../data/db/${REGION}_${{ steps.release.outputs.value }}.parquet"
+      - name: Close database firewall
+        if: always() && steps.firewall.outcome != 'skipped'
+        run: az postgres flexible-server firewall-rule delete -g "$DB_RESOURCE_GROUP" -s "$DB_SERVER" -n "$DB_FIREWALL_RULE" --yes -o none
       - name: Build site
         working-directory: web
         run: npm ci && npm run build
