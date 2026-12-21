@@ -25,17 +25,17 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: etl/requirements.txt
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: lts/*
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - uses: hashicorp/setup-terraform@v3
+      - uses: hashicorp/setup-terraform@v4
         with:
           terraform_version: ${{ env.TERRAFORM_VERSION }}
           terraform_wrapper: false
@@ -75,17 +75,17 @@ jobs:
       TF_VAR_zone_id: ${{ secrets.CLOUDFLARE_ZONE_ID }}
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: etl/requirements.txt
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: lts/*
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - uses: hashicorp/setup-terraform@v3
+      - uses: hashicorp/setup-terraform@v4
         with:
           terraform_version: ${{ env.TERRAFORM_VERSION }}
           terraform_wrapper: false
@@ -96,7 +96,7 @@ jobs:
         run: echo "value=$(python -c "import tomllib; print(tomllib.load(open('config/regions.toml', 'rb'))['$REGION']['release'])")" >> "$GITHUB_OUTPUT"
       - name: Restore Overture extract
         id: overture
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: data/overture
           key: overture-${{ env.REGION }}-${{ steps.release.outputs.value }}-${{ hashFiles('etl/hapsmaps/overture.py') }}
