@@ -111,7 +111,7 @@ jobs:
         id: month
         run: echo "value=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
       - name: Restore OpenStreetMap buildings
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: data/osm
           key: osm-buildings-${{ env.REGION }}-${{ steps.month.outputs.value }}

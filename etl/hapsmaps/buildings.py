@@ -1,6 +1,8 @@
 import argparse
 import json
 import re
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import date
@@ -17,7 +19,13 @@ ROOT = Path(__file__).resolve().parents[2]
 RAW_DIR = ROOT / "data" / "osm"
 OUTPUT_DIR = ROOT / "data" / "buildings"
 PINS_DIR = ROOT / "data" / "pins"
-OVERPASS_URL = "https://overpass-api.de/api/interpreter"
+OVERPASS_URLS = (
+    "https://overpass-api.de/api/interpreter",
+    "https://overpass.private.coffee/api/interpreter",
+    "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+)
+FETCH_ATTEMPTS = 2
+RETRY_SECONDS = 20
 USER_AGENT = "hapsmaps-etl (https://github.com/alexmuslu/hapsmaps)"
 METRES_PER_LEVEL = 3.66
 DEFAULT_HEIGHT = 5.0
@@ -37,11 +45,25 @@ def overpass_query(region):
     )
 
 
+def download(query, urls=OVERPASS_URLS, attempts=FETCH_ATTEMPTS, wait=RETRY_SECONDS, opener=urllib.request.urlopen, sleep=time.sleep):
+    body = urllib.parse.urlencode({"data": query}).encode()
+    errors = []
+    for attempt in range(attempts):
+        for url in urls:
+            request = urllib.request.Request(url, data=body, headers={"User-Agent": USER_AGENT})
+            try:
+                with opener(request, timeout=300) as response:
+                    return response.read()
+            except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
+                errors.append(f"{url}: {error}")
+                print(f"Overpass request failed: {url}: {error}")
+        if attempt < attempts - 1:
+            sleep(wait)
+    raise RuntimeError("All Overpass endpoints failed:\n" + "\n".join(errors))
+
+
 def fetch(region_key, region, raw_dir=RAW_DIR, today=None):
-    body = urllib.parse.urlencode({"data": overpass_query(region)}).encode()
-    request = urllib.request.Request(OVERPASS_URL, data=body, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(request, timeout=300) as response:
-        payload = response.read()
+    payload = download(overpass_query(region))
     raw_dir.mkdir(parents=True, exist_ok=True)
     path = raw_dir / f"{region_key}_buildings_{(today or date.today()).isoformat()}.json"
     path.write_bytes(payload)

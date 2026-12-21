@@ -1,4 +1,5 @@
 import json
+import urllib.error
 
 import pytest
 from shapely.geometry import Polygon, shape
@@ -9,6 +10,7 @@ from hapsmaps.buildings import (
     assemble_rings,
     build_buildings,
     build_features,
+    download,
     building_at,
     heights,
     heights_of,
@@ -145,3 +147,44 @@ def test_heights_of_reads_the_building_under_matching_pins():
         {"properties": {"name": "Other"}, "geometry": {"coordinates": [LON, LAT]}},
     ]
     assert heights_of("clinique", pins, buildings) == [("Clinique Counter Smith & Caughey's", 24.0)]
+
+
+class FakeResponse:
+    def __init__(self, payload):
+        self.payload = payload
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def read(self):
+        return self.payload
+
+
+def test_download_falls_back_to_next_endpoint():
+    calls = []
+
+    def opener(request, timeout):
+        calls.append(request.full_url)
+        if request.full_url == "https://a.example/api":
+            raise urllib.error.URLError(OSError(101, "Network is unreachable"))
+        return FakeResponse(b"{}")
+
+    assert download("q", urls=("https://a.example/api", "https://b.example/api"), opener=opener, sleep=lambda s: None) == b"{}"
+    assert calls == ["https://a.example/api", "https://b.example/api"]
+
+
+def test_download_retries_then_raises():
+    calls = []
+    waits = []
+
+    def opener(request, timeout):
+        calls.append(request.full_url)
+        raise urllib.error.HTTPError(request.full_url, 429, "Too Many Requests", {}, None)
+
+    with pytest.raises(RuntimeError, match="All Overpass endpoints failed"):
+        download("q", urls=("https://a.example/api", "https://b.example/api"), attempts=2, wait=5, opener=opener, sleep=waits.append)
+    assert len(calls) == 4
+    assert waits == [5]
