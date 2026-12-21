@@ -188,9 +188,9 @@ def test_download_retries_then_raises():
         raise urllib.error.HTTPError(request.full_url, 429, "Too Many Requests", {}, None)
 
     with pytest.raises(RuntimeError, match="All Overpass endpoints failed"):
-        download("q", urls=("https://a.example/api", "https://b.example/api"), attempts=2, wait=5, opener=opener, sleep=waits.append)
-    assert len(calls) == 4
-    assert waits == [5]
+        download("q", urls=("https://a.example/api", "https://b.example/api"), waits=(5, 15), opener=opener, sleep=waits.append)
+    assert len(calls) == 6
+    assert waits == [5, 15]
 
 
 @pytest.mark.parametrize(
@@ -231,3 +231,37 @@ def test_fully_covered_outlines_have_no_rest():
     ]
     ids = {f["id"] for f in build_features(elements, 1.5)}
     assert "w1-rest" not in ids
+
+
+OVERPASS_PAGE = b"""<?xml version="1.0" encoding="UTF-8"?>
+<html><body><p><strong style="color:#FF0000">Error</strong>: runtime error: open64: 0 Success /osm3s_osm_base Dispatcher_Client::request_read_and_idx::rate_limited. Please check /api/status for the quota of your IP address. </p></body></html>"""
+
+
+def test_overpass_error_pages_are_summarised():
+    from hapsmaps.buildings import check_payload, overpass_error
+
+    assert overpass_error(OVERPASS_PAGE).startswith("runtime error: open64")
+    assert "rate_limited" in overpass_error(OVERPASS_PAGE)
+    with pytest.raises(ValueError, match="rate_limited"):
+        check_payload(OVERPASS_PAGE)
+
+
+def test_http_errors_show_the_overpass_reason():
+    import io
+
+    from hapsmaps.buildings import describe
+
+    error = urllib.error.HTTPError("https://a.example/api", 504, "Gateway Timeout", {}, io.BytesIO(OVERPASS_PAGE))
+    assert describe(error).startswith("HTTP 504 Gateway Timeout: runtime error")
+
+
+def test_downloads_resolve_ipv4_only():
+    import socket
+
+    from hapsmaps.buildings import ipv4_only
+
+    original = socket.getaddrinfo
+    with ipv4_only():
+        families = {info[0] for info in socket.getaddrinfo("localhost", 443)}
+    assert families == {socket.AF_INET}
+    assert socket.getaddrinfo is original
