@@ -27,6 +27,7 @@ const notice = changesNotice(facts, new Intl.DateTimeFormat("en-CA", { timeZone:
 
       <h2>Map</h2>
       <p>Map tiles by <a href="https://openfreemap.org">OpenFreeMap</a> &copy; <a href="https://openmaptiles.org">OpenMapTiles</a>. Map data &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, available under the Open Database License. Rendered with <a href="https://maplibre.org">MapLibre GL JS</a>.</p>
+      <p>Building footprints and heights &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, fetched through the Overpass API. We changed them: every footprint is drawn 1.5 m smaller on each side so buildings stand apart. This adapted building data is available under the <a href="https://opendatacommons.org/licenses/odbl/1-0/">Open Database License 1.0</a> at <a href="/data/buildings/auckland_cbd.geojson">/data/buildings/auckland_cbd.geojson</a>.</p>
 
       <h2>Places</h2>
       <p>Business data &copy; <a href="https://overturemaps.org">Overture Maps Foundation</a>, Places theme. Each place carries the license of its source: <a href="https://cdla.dev/permissive-2-0/">CDLA Permissive 2.0</a>, <a href="/licenses/apache-2.0.txt">Apache License 2.0</a> or CC0 1.0. See the <a href="https://docs.overturemaps.org/attribution/#places">Overture attribution page</a>. This site currently shows {facts.places.toLocaleString("en-NZ")} places.</p>

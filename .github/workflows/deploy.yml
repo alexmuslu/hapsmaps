@@ -107,6 +107,17 @@ jobs:
       - name: Build pins
         working-directory: etl
         run: python -m hapsmaps.pins --region "$REGION"
+      - name: Read building data month
+        id: month
+        run: echo "value=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+      - name: Restore OpenStreetMap buildings
+        uses: actions/cache@v4
+        with:
+          path: data/osm
+          key: osm-buildings-${{ env.REGION }}-${{ steps.month.outputs.value }}
+      - name: Build buildings
+        working-directory: etl
+        run: python -m hapsmaps.buildings --region "$REGION"
       - name: Build site
         working-directory: web
         run: npm ci && npm run build
