@@ -1,6 +1,8 @@
 import argparse
+import contextlib
 import json
 import re
+import socket
 import time
 import urllib.error
 import urllib.parse
@@ -21,11 +23,11 @@ OUTPUT_DIR = ROOT / "data" / "buildings"
 PINS_DIR = ROOT / "data" / "pins"
 OVERPASS_URLS = (
     "https://overpass-api.de/api/interpreter",
-    "https://overpass.private.coffee/api/interpreter",
-    "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+    "https://overpass.osm.jp/api/interpreter",
 )
-FETCH_ATTEMPTS = 2
-RETRY_SECONDS = 20
+RETRY_WAITS = (30, 90)
+OVERPASS_ERROR = re.compile(r"Error</strong>:\s*([^<]+)", re.IGNORECASE)
 USER_AGENT = "hapsmaps-etl (https://github.com/alexmuslu/hapsmaps)"
 METRES_PER_LEVEL = 3.66
 DEFAULT_HEIGHT = 5.0
@@ -52,30 +54,67 @@ def check_payload(payload):
     try:
         data = json.loads(payload)
     except ValueError:
-        raise ValueError(f"not JSON: {payload[:200]!r}") from None
+        detail = overpass_error(payload)
+        raise ValueError(f"not JSON: {detail}" if detail else f"not JSON: {payload[:200]!r}") from None
     elements = data.get("elements") if isinstance(data, dict) else None
     if not elements:
         remark = data.get("remark", "") if isinstance(data, dict) else ""
         raise ValueError(f"no elements in response {remark}".strip())
 
 
-def download(query, urls=OVERPASS_URLS, attempts=FETCH_ATTEMPTS, wait=RETRY_SECONDS, opener=urllib.request.urlopen, sleep=time.sleep):
+@contextlib.contextmanager
+def ipv4_only():
+    original = socket.getaddrinfo
+
+    def getaddrinfo(host, port, family=0, *args, **kwargs):
+        return original(host, port, socket.AF_INET, *args, **kwargs)
+
+    socket.getaddrinfo = getaddrinfo
+    try:
+        yield
+    finally:
+        socket.getaddrinfo = original
+
+
+def describe(error):
+    body = b""
+    if isinstance(error, urllib.error.HTTPError):
+        try:
+            body = error.read() or b""
+        except OSError:
+            body = b""
+        detail = overpass_error(body)
+        return f"HTTP {error.code} {error.reason}" + (f": {detail}" if detail else "")
+    if isinstance(error, ValueError):
+        return str(error)
+    return f"{type(error).__name__}: {getattr(error, 'reason', error)}"
+
+
+def overpass_error(payload):
+    match = OVERPASS_ERROR.search(payload.decode("utf-8", "replace") if isinstance(payload, bytes) else str(payload))
+    return " ".join(match.group(1).split()) if match else ""
+
+
+def download(query, urls=OVERPASS_URLS, waits=RETRY_WAITS, opener=urllib.request.urlopen, sleep=time.sleep):
     body = urllib.parse.urlencode({"data": query}).encode()
     errors = []
-    for attempt in range(attempts):
-        for url in urls:
-            request = urllib.request.Request(url, data=body, headers={"User-Agent": USER_AGENT})
-            try:
-                with opener(request, timeout=300) as response:
-                    payload = response.read()
-                check_payload(payload)
-                print(f"Overpass response from {url}: {len(payload) / 1024:.0f} KiB")
-                return payload
-            except (urllib.error.URLError, TimeoutError, ConnectionError, ValueError) as error:
-                errors.append(f"{url}: {error}")
-                print(f"Overpass request failed: {url}: {error}")
-        if attempt < attempts - 1:
-            sleep(wait)
+    rounds = len(waits) + 1
+    with ipv4_only():
+        for attempt in range(rounds):
+            for url in urls:
+                request = urllib.request.Request(url, data=body, headers={"User-Agent": USER_AGENT})
+                try:
+                    with opener(request, timeout=300) as response:
+                        payload = response.read()
+                    check_payload(payload)
+                    print(f"Overpass response from {url}: {len(payload) / 1024:.0f} KiB")
+                    return payload
+                except (urllib.error.URLError, TimeoutError, ConnectionError, ValueError) as error:
+                    message = f"round {attempt + 1}/{rounds} {url}: {describe(error)}"
+                    errors.append(message)
+                    print(f"Overpass request failed: {message}")
+            if attempt < rounds - 1:
+                sleep(waits[attempt])
     raise RuntimeError("All Overpass endpoints failed:\n" + "\n".join(errors))
 
 
