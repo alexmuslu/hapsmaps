@@ -150,6 +150,8 @@ jobs:
           echo "API_HOST=$(terraform output -raw hostname)" >> "$GITHUB_ENV"
           echo "API_IDENTITY=$(terraform output -raw identity_name)" >> "$GITHUB_ENV"
           echo "API_IDENTITY_ID=$(terraform output -raw identity_principal_id)" >> "$GITHUB_ENV"
+      - name: Remove the storage key setting added by the provider
+        run: az functionapp config appsettings delete -g "$DB_RESOURCE_GROUP" -n "$API_APP" --setting-names AzureWebJobsStorage -o none
       - name: Open database firewall for this runner
         id: firewall
         run: |
@@ -201,7 +203,7 @@ jobs:
         working-directory: api
         run: |
           zip -qr ../api.zip function_app.py hapsapi host.json openapi.yaml requirements.txt -x "*/__pycache__/*"
-          for i in $(seq 1 5); do
+          for i in $(seq 1 3); do
             az functionapp deployment source config-zip -g "$DB_RESOURCE_GROUP" -n "$API_APP" --src ../api.zip --build-remote true -o none && exit 0
             echo "attempt $i failed"
             sleep 30
