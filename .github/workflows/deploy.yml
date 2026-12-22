@@ -74,6 +74,9 @@ jobs:
       - name: Terraform checks (database)
         working-directory: infra/database
         run: terraform init -backend=false -input=false && terraform validate
+      - name: Terraform checks (api)
+        working-directory: infra/api
+        run: terraform init -backend=false -input=false && terraform validate
 
   deploy:
     needs: test

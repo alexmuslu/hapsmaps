@@ -8,6 +8,9 @@ DB_SKU="Standard_B1ms"
 ACCOUNT="sthapsmapstfstate"
 CONTAINER="tfstate"
 APP="github-hapsmaps"
+RBAC_ROLE="Role Based Access Control Administrator"
+BLOB_OWNER_ROLE_ID="b7e6dc6d-f1e8-4753-8033-0f276bb0955b"
+METRICS_PUBLISHER_ROLE_ID="3913510d-42f4-4e42-8a64-420c390055eb"
 IMAGE="mcr.microsoft.com/azure-cli:2.92.0"
 PHASE="${1:-}"
 STEP=0
@@ -165,10 +168,39 @@ database_github_phase() {
   printf '\033[32m✓ database github done\033[0m\n'
 }
 
+api_phase() {
+  TOTAL=7
+  step "azure account"
+  az account show --query "{subscription:name, id:id}" -o table || fail "not logged in"
+  for provider in Microsoft.Web Microsoft.ManagedIdentity Microsoft.OperationalInsights Microsoft.Insights; do
+    step "provider $provider"
+    az provider register -n "$provider" --wait || fail "provider $provider"
+  done
+  step "app $APP"
+  APP_ID=$(az ad app list --display-name "$APP" --query "[0].appId" -o tsv) || fail "app lookup"
+  [ -n "$APP_ID" ] || fail "app $APP not found, run bootstrap.sh azure first"
+  SP_ID=$(az ad sp show --id "$APP_ID" --query id -o tsv) || fail "service principal id"
+  SCOPE=$(az group show -n "$DB_RG" --query id -o tsv) || fail "scope"
+  step "limited role assignment right on $DB_RG"
+  has=$(az role assignment list --assignee "$SP_ID" --scope "$SCOPE" --role "$RBAC_ROLE" --query "length(@)" -o tsv) || fail "role lookup"
+  if [ "$has" = "0" ]; then
+    allowed="{$BLOB_OWNER_ROLE_ID, $METRICS_PUBLISHER_ROLE_ID}"
+    attribute="Microsoft.Authorization/roleAssignments"
+    condition="((!(ActionMatches{'$attribute/write'})) OR (@Request[$attribute:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals $allowed AND @Request[$attribute:PrincipalType] ForAnyOfAnyValues:StringEqualsIgnoreCase {'ServicePrincipal'}))"
+    condition="$condition AND ((!(ActionMatches{'$attribute/delete'})) OR (@Resource[$attribute:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals $allowed AND @Resource[$attribute:PrincipalType] ForAnyOfAnyValues:StringEqualsIgnoreCase {'ServicePrincipal'}))"
+    az role assignment create --assignee-object-id "$SP_ID" --assignee-principal-type ServicePrincipal \
+      --role "$RBAC_ROLE" --scope "$SCOPE" --condition "$condition" --condition-version "2.0" -o none || fail "role"
+  fi
+  limited=$(az role assignment list --assignee "$SP_ID" --scope "$SCOPE" --role "$RBAC_ROLE" --query "length([?condition!=null])" -o tsv) || fail "role check"
+  [ "$limited" = "1" ] || fail "the $RBAC_ROLE role has no condition, remove it and run again"
+  printf '\033[32m✓ api azure done: %s\033[0m\n' "$DB_RG"
+}
+
 case "$PHASE" in
   azure) azure_phase ;;
   github) shift; github_phase "$@" ;;
   database) database_phase ;;
   database-github) shift; database_github_phase "$@" ;;
-  *) fail "usage: bootstrap.sh azure | github <client-id> <tenant-id> <subscription-id> | database | database-github <admin-object-id> <admin-principal-name>" ;;
+  api) api_phase ;;
+  *) fail "usage: bootstrap.sh azure | github <client-id> <tenant-id> <subscription-id> | database | database-github <admin-object-id> <admin-principal-name> | api" ;;
 esac

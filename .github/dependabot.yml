@@ -24,7 +24,10 @@ updates:
       npm:
         patterns: ["*"]
   - package-ecosystem: terraform
-    directory: /infra
+    directories:
+      - /infra
+      - /infra/api
+      - /infra/database
     schedule:
       interval: weekly
     cooldown:
