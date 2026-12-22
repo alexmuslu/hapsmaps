@@ -14,6 +14,7 @@ node_modules/
 dist/
 .astro/
 .wrangler/
+local.settings.json
 
 __pycache__/
 *.py[cod]

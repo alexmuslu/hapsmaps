@@ -1,7 +1,9 @@
 version: 2
 updates:
   - package-ecosystem: pip
-    directory: /etl
+    directories:
+      - /etl
+      - /api
     schedule:
       interval: weekly
     cooldown:
@@ -9,6 +11,9 @@ updates:
     groups:
       pip:
         patterns: ["*"]
+    ignore:
+      - dependency-name: azure-functions
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: npm
     directory: /web
     schedule:

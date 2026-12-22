@@ -1,0 +1,151 @@
+openapi: 3.1.0
+info:
+  title: Haps Maps API
+  version: 1.0.0
+  description: Businesses shown on Haps Maps, the 3D map of Auckland businesses.
+  license:
+    name: PolyForm Noncommercial 1.0.0
+    url: https://polyformproject.org/licenses/noncommercial/1.0.0
+servers:
+  - url: https://haps.co.nz/api/v1
+  - url: https://dev.haps.co.nz/api/v1
+paths:
+  /places:
+    get:
+      operationId: listPlaces
+      summary: List places, ordered by id
+      parameters:
+        - name: region
+          in: query
+          schema: {type: string, pattern: "^[a-z0-9_]{1,64}$", default: auckland_cbd}
+        - name: ids
+          in: query
+          description: Return only these places. Unknown ids are left out. The default limit becomes 100.
+          style: form
+          explode: false
+          schema:
+            type: array
+            minItems: 1
+            maxItems: 100
+            items: {$ref: "#/components/schemas/PlaceId"}
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 50}
+        - name: cursor
+          in: query
+          description: The next_cursor value of the previous page.
+          schema: {type: string}
+      responses:
+        "200":
+          description: One page of places
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/PlacePage"}
+        "400": {$ref: "#/components/responses/Problem"}
+        "500": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+  /places/{id}:
+    get:
+      operationId: getPlace
+      summary: Get one place
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {$ref: "#/components/schemas/PlaceId"}
+      responses:
+        "200":
+          description: The place
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Place"}
+        "400": {$ref: "#/components/responses/Problem"}
+        "404": {$ref: "#/components/responses/Problem"}
+        "500": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+  /health:
+    get:
+      operationId: getHealth
+      summary: Check the API and its database
+      responses:
+        "200":
+          description: The API can read published places
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Health"}
+        "500": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+  /openapi.yaml:
+    get:
+      operationId: getOpenApi
+      summary: This document
+      responses:
+        "200":
+          description: The OpenAPI document
+          content:
+            application/yaml:
+              schema: {type: string}
+        "500": {$ref: "#/components/responses/Problem"}
+components:
+  responses:
+    Problem:
+      description: An error in the RFC 9457 format
+      content:
+        application/problem+json:
+          schema: {$ref: "#/components/schemas/Problem"}
+  schemas:
+    PlaceId:
+      type: string
+      pattern: "^[A-Za-z0-9-]{1,64}$"
+    Place:
+      type: object
+      additionalProperties: false
+      required: [id, slug, name, category, detailed_category, group, location, address, city, brand, websites, socials, phones, coordinates]
+      properties:
+        id: {$ref: "#/components/schemas/PlaceId"}
+        slug: {type: string, description: Path of the place on haps.co.nz}
+        name: {type: [string, "null"]}
+        category: {type: string}
+        detailed_category: {type: [string, "null"]}
+        group: {type: string, description: Category group used by the map filter}
+        location: {type: [string, "null"], description: Street name that tells places with the same name apart}
+        address: {type: [string, "null"]}
+        city: {type: [string, "null"]}
+        brand: {type: [string, "null"]}
+        websites: {type: array, items: {type: string}}
+        socials: {type: array, items: {type: string}}
+        phones: {type: array, items: {type: string}}
+        coordinates:
+          type: object
+          additionalProperties: false
+          required: [lon, lat]
+          properties:
+            lon: {type: number}
+            lat: {type: number}
+    PlacePage:
+      type: object
+      additionalProperties: false
+      required: [data, next_cursor]
+      properties:
+        data:
+          type: array
+          maxItems: 100
+          items: {$ref: "#/components/schemas/Place"}
+        next_cursor: {type: [string, "null"], description: Null on the last page}
+    Health:
+      type: object
+      additionalProperties: false
+      required: [status, release, published_at]
+      properties:
+        status: {type: string, const: ok}
+        release: {type: string, description: Overture release of the published places}
+        published_at: {type: string, format: date-time}
+    Problem:
+      type: object
+      additionalProperties: false
+      required: [type, title, status, detail]
+      properties:
+        type: {type: string}
+        title: {type: string}
+        status: {type: integer}
+        detail: {type: string}

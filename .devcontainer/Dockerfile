@@ -19,8 +19,10 @@ RUN arch="$(dpkg --print-architecture)" \
  && install -m 0755 /tmp/tf/terraform /usr/local/bin/terraform \
  && rm -rf /tmp/tf /tmp/terraform_*
 
-COPY etl/requirements.txt /tmp/requirements.txt
-RUN pip install --no-cache-dir -r /tmp/requirements.txt && rm /tmp/requirements.txt
+COPY etl/requirements.txt /tmp/etl/
+COPY api/requirements.txt api/requirements-dev.txt /tmp/api/
+RUN pip install --no-cache-dir -r /tmp/etl/requirements.txt -r /tmp/api/requirements-dev.txt \
+ && rm -r /tmp/etl /tmp/api
 
 WORKDIR /workspaces/hapsmaps
 USER vscode
