@@ -141,6 +141,15 @@ jobs:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Terraform apply API
+        working-directory: infra/api
+        run: |
+          terraform init -input=false -backend-config="key=api-${DEPLOY_ENV}.tfstate"
+          terraform apply -input=false -auto-approve
+          echo "API_APP=$(terraform output -raw function_app_name)" >> "$GITHUB_ENV"
+          echo "API_HOST=$(terraform output -raw hostname)" >> "$GITHUB_ENV"
+          echo "API_IDENTITY=$(terraform output -raw identity_name)" >> "$GITHUB_ENV"
+          echo "API_IDENTITY_ID=$(terraform output -raw identity_principal_id)" >> "$GITHUB_ENV"
       - name: Open database firewall for this runner
         id: firewall
         run: |
@@ -182,9 +191,35 @@ jobs:
       - name: Publish places
         working-directory: etl
         run: python -m hapsmaps.publish --region "$REGION"
+      - name: Grant database access to the API
+        working-directory: etl
+        run: python -m hapsmaps.api_access --name "$API_IDENTITY" --object-id "$API_IDENTITY_ID"
       - name: Close database firewall
         if: always() && steps.firewall.outcome != 'skipped'
         run: az postgres flexible-server firewall-rule delete -g "$DB_RESOURCE_GROUP" -s "$DB_SERVER" -n "$DB_FIREWALL_RULE" --yes -o none
+      - name: Deploy API
+        working-directory: api
+        run: |
+          zip -qr ../api.zip function_app.py hapsapi host.json openapi.yaml requirements.txt -x "*/__pycache__/*"
+          for i in $(seq 1 5); do
+            az functionapp deployment source config-zip -g "$DB_RESOURCE_GROUP" -n "$API_APP" --src ../api.zip --build-remote true -o none && exit 0
+            echo "attempt $i failed"
+            sleep 30
+          done
+          exit 1
+      - name: API smoke test
+        run: |
+          for i in $(seq 1 30); do
+            code=$(curl -s -m 40 -o health.json -w "%{http_code}" "https://$API_HOST/api/v1/health") || code=000
+            echo "attempt $i: $code"
+            if [ "$code" = "200" ]; then
+              cat health.json
+              exit 0
+            fi
+            sleep 10
+          done
+          cat health.json
+          exit 1
       - name: Build site
         working-directory: web
         run: npm ci && npm run build
