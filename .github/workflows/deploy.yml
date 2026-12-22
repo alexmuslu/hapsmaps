@@ -171,6 +171,9 @@ jobs:
       - name: Build pins
         working-directory: etl
         run: python -m hapsmaps.pins --region "$REGION" --parquet "../data/db/${REGION}_${{ steps.release.outputs.value }}.parquet"
+      - name: Publish places
+        working-directory: etl
+        run: python -m hapsmaps.publish --region "$REGION"
       - name: Close database firewall
         if: always() && steps.firewall.outcome != 'skipped'
         run: az postgres flexible-server firewall-rule delete -g "$DB_RESOURCE_GROUP" -s "$DB_SERVER" -n "$DB_FIREWALL_RULE" --yes -o none
