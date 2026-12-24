@@ -12,11 +12,11 @@
   },
   "dependencies": {
     "astro": "7.5.2",
-    "earcut": "3.2.4",
+    "earcut": "3.2.5",
     "maplibre-gl": "6.22.0"
   },
   "devDependencies": {
     "vitest": "5.1.2",
-    "wrangler": "4.173.1"
+    "wrangler": "4.175.0"
   }
 }
